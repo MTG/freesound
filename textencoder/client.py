@@ -18,9 +18,7 @@
 #     See AUTHORS file.
 #
 
-import json
-import urllib.request
-
+import requests
 from django.conf import settings
 from django.core.cache import cache
 
@@ -28,10 +26,10 @@ _BASE_URL = "http://%s:%i/" % (settings.TEXTENCODER_ADDRESS, settings.TEXTENCODE
 _URL_ENCODE_TEXT = "encode_text/"
 
 
-def _get_url_as_json(url):
-    f = urllib.request.urlopen(url.replace(" ", "%20"), timeout=settings.TEXTENCODER_TIMEOUT)  # noqa: S310
-    resp = f.read()
-    return json.loads(resp)
+def _get_url_as_json(url, params):
+    with requests.get(url, params=params, timeout=settings.TEXTENCODER_TIMEOUT) as response:
+        response.raise_for_status()
+        return response.json()
 
 
 def _result_or_exception(result):
@@ -47,10 +45,10 @@ class TextEncoder(object):
         cache_key = f"text-encoding-{model}-{input_text}"
         result = cache.get(cache_key, None)
         if result is None:
-            url = _BASE_URL + _URL_ENCODE_TEXT + "?" + "input=" + urllib.parse.quote(input_text)
+            params = {"input": input_text}
             if model is not None:
-                url += "&model=" + urllib.parse.quote(model)
-            result = _result_or_exception(_get_url_as_json(url))
+                params["model"] = model
+            result = _result_or_exception(_get_url_as_json(_BASE_URL + _URL_ENCODE_TEXT, params))
             cache.set(cache_key, result, settings.TEXTENCODER_CACHE_TIME)
 
         return result

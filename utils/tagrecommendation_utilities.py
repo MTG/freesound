@@ -21,15 +21,13 @@
 import json
 import logging
 import traceback
-import urllib.error
-import urllib.parse
-import urllib.request
 from hashlib import md5
 from math import ceil
 
 from django.conf import settings
 from django.core.cache import cache
 from django.http import HttpResponse
+from requests.exceptions import RequestException
 
 from tagrecommendation.client import TagRecommendation
 from utils.tags import clean_and_split_tags
@@ -66,7 +64,7 @@ def get_recommended_tags_view(request):
                 try:
                     tags, community = get_recommended_tags(input_tags)
                     return HttpResponse(json.dumps([tags, community]), content_type="application/javascript")
-                except urllib.error.URLError as e:
+                except RequestException as e:
                     web_logger.info(
                         "Could not get a response from the tagrecommendation service (%s)\n\t%s"
                         % (e, traceback.format_exc())

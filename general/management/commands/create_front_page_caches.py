@@ -29,6 +29,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from donations.models import Donation
+from general.blog import fetch_blog_entries
 from sounds.models import Download, Pack, Sound, SoundOfTheDay
 from sounds.views import get_n_weeks_back_datetime
 from utils.management_commands import LoggingBaseCommand
@@ -52,13 +53,12 @@ class Command(LoggingBaseCommand):
         # NOTE: The specific cache time is not important as long as it is bigger than the frequency with which we run
         # create_front_page_caches management command
 
-        # Generate cache for the blog news from blog's RSS feed
-        # Create one for Freeesound Nightingale frontend and one for BeastWhoosh
-        rss_cache_bw = render_to_string("molecules/news_cache.html", {"rss_url": settings.FREESOUND_RSS})
-        if len(rss_cache_bw.strip()):
-            cache_persistent.set("rss_cache", rss_cache_bw, cache_time)
-        else:
-            cache_persistent.set("rss_cache", None, cache_time)
+        entries = fetch_blog_entries(settings.FREESOUND_RSS)
+        if entries:
+            news_html = render_to_string("molecules/news_cache.html", {"entries": entries})
+            cache_persistent.set("rss_cache", news_html, cache_time)
+        elif not settings.FREESOUND_RSS:
+            cache_persistent.delete("rss_cache")
 
         # Generate popular searches cache
         # TODO: implement this properly if we want to add this functionality

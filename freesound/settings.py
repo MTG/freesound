@@ -191,6 +191,10 @@ PROMETHEUS_METRICS_TOKEN = ""
 PROMETHEUS_PUSHGATEWAY_URL = ""
 PROMETHEUS_PUSHGATEWAY_TIMEOUT_SECONDS = 5
 
+# Default socket timeout for external HTTP calls, including management commands.
+# Override at a call site only when the operation needs a different budget.
+EXTERNAL_HTTP_TIMEOUT_SECONDS = 3
+
 MESSAGE_STORAGE = "django.contrib.messages.storage.cookie.CookieStorage"
 
 PASSWORD_HASHERS = [

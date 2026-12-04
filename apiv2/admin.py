@@ -20,6 +20,7 @@
 
 from django.conf import settings
 from django.contrib import admin
+from django.db.models import Case, IntegerField, Value, When
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.safestring import mark_safe
@@ -48,14 +49,33 @@ class ApiV2ClientAdmin(admin.ModelAdmin):
     def has_add_permission(self, request):
         return False
 
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        if request.resolver_match and request.resolver_match.url_name.endswith("_changelist"):
+            # Annotate today's usage (which lives in the cache, not in the DB) so the list can be sorted by it
+            usage_per_client_id = ApiV2Client.get_today_usage_per_client_id_from_cache()
+            qs = qs.annotate(
+                today_usage=Case(
+                    *[
+                        When(oauth_client__client_id=client_id, then=Value(count))
+                        for client_id, count in usage_per_client_id.items()
+                    ],
+                    default=Value(0),
+                    output_field=IntegerField(),
+                )
+            )
+        return qs
+
     @admin.display(description="User", ordering="user__username")
     def get_user_link(self, obj):
         return mark_safe(
             '<a href="{}">{}</a>'.format(reverse("admin:auth_user_change", args=[obj.user_id]), obj.user.username)
         )
 
-    @admin.display(description="Requests today")
+    @admin.display(description="Requests today", ordering="today_usage")
     def get_today_usage(self, obj):
+        if hasattr(obj, "today_usage"):
+            return obj.today_usage
         return obj.get_current_today_usage_from_cache()
 
     @admin.display(description="Requests per day in the last 7 days")

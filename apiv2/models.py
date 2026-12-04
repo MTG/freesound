@@ -30,6 +30,8 @@ from django.urls import reverse
 from django.utils import timezone
 from oauth2_provider.models import Application
 
+from utils.cache import get_all_keys_matching_pattern
+
 cache_api_monitoring = caches["api_monitoring"]
 
 
@@ -149,6 +151,14 @@ class ApiV2Client(models.Model):
     def get_today_usage_cache_key(client_id):
         now = timezone.now().date()
         return f"{now.year}-{now.month}-{now.day}_{client_id}"
+
+    @staticmethod
+    def get_today_usage_per_client_id_from_cache():
+        """Returns a dict mapping oauth client_id to the number of API requests made today (as stored in the cache)
+        for all API clients which made at least one request today."""
+        now = timezone.now().date()
+        cache_keys = get_all_keys_matching_pattern(f"*{now.year}-{now.month}-{now.day}_*", cache_api_monitoring)
+        return {key.split("_", 1)[1]: count for key, count in cache_api_monitoring.get_many(cache_keys).items()}
 
     def get_default_redirect_uri(self):
         return (

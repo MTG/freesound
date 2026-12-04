@@ -837,13 +837,16 @@ class PKCERegistrationMigrationTestCase(TransactionTestCase):
             legacy = old_apps.get_model("apiv2", "ApiV2Client").objects.create(user_id=user.pk, name="Legacy app")
             executor = MigrationExecutor(connection)
             executor.migrate(current)
-            self.assertFalse(ApiV2Client.objects.get(pk=legacy.pk).require_pkce)
-            new_client = ApiV2Client.objects.create(user_id=user.pk, name="New app")
+            # Use the historical model so the test does not break when later migrations add new fields
+            CurrentApiV2Client = executor.loader.project_state(current).apps.get_model("apiv2", "ApiV2Client")
+            self.assertFalse(CurrentApiV2Client.objects.get(pk=legacy.pk).require_pkce)
+            new_client = CurrentApiV2Client.objects.create(user_id=user.pk, name="New app")
             self.assertTrue(new_client.require_pkce)
             new_client.refresh_from_db()
             self.assertTrue(new_client.require_pkce)
         finally:
-            MigrationExecutor(connection).migrate(current)
+            executor = MigrationExecutor(connection)
+            executor.migrate(executor.loader.graph.leaf_nodes("apiv2"))
 
 
 class APIAuthenticationTestCase(TestCase):

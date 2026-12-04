@@ -18,6 +18,9 @@ _query_time = Histogram(
 slow_queries = Counter("freesound_solr_slow_queries_total", "Solr responses exceeding the configured slow threshold")
 partial_results = Counter("freesound_solr_partial_results_total", "Solr responses rejected because timeAllowed expired")
 random_queries = Counter("freesound_solr_random_sound_queries_total", "Random-sound selection attempts")
+suspicious_requests = Counter(
+    "freesound_search_suspicious_requests_total", "Web searches rejected by the stacked-tag check"
+)
 
 
 def record_search(

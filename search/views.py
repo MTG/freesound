@@ -33,7 +33,7 @@ from django_ratelimit.decorators import ratelimit
 import forum
 import sounds
 from forum.models import Post
-from search.abuse import PaginationAbuseBlocked, is_over_hard_page_limit
+from search.abuse import PaginationAbuseBlocked, is_over_hard_page_limit, suspicious_search_response
 from utils.clustering_utilities import (
     cluster_data_is_fully_available,
     get_clustering_data_for_graph_display,
@@ -284,6 +284,9 @@ def search_view_helper(request):
 
 @ratelimit(key=key_for_ratelimiting, rate=rate_per_ip, group=settings.RATELIMIT_SEARCH_GROUP, block=True)
 def search(request):
+    response = suspicious_search_response(request)
+    if response is not None:
+        return response
     try:
         tvars = search_view_helper(request)
     except PaginationAbuseBlocked:

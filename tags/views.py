@@ -27,7 +27,7 @@ from django.http import Http404, HttpResponsePermanentRedirect, HttpResponseRedi
 from django.shortcuts import render
 from django.urls import reverse
 
-from search.abuse import PaginationAbuseBlocked
+from search.abuse import PaginationAbuseBlocked, suspicious_search_response
 from search.views import search_view_helper
 from tags.models import FS1Tag, Tag
 from utils.search import SearchEngineException, SearchEngineTimeoutException
@@ -38,6 +38,9 @@ search_logger = logging.getLogger("search")
 
 
 def tags(request):
+    response = suspicious_search_response(request)
+    if response is not None:
+        return response
     # Share same view code as for the search view, but "tags mode" will be on
     try:
         tvars = search_view_helper(request)

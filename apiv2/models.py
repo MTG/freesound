@@ -53,6 +53,7 @@ class ApiV2Client(models.Model):
     require_pkce = models.BooleanField(default=True)
     created = models.DateTimeField(auto_now_add=True)
     throttling_level = models.IntegerField(default=1)
+    is_commercial = models.BooleanField(default=False)
 
     def __str__(self):
         return f"credentials for developer {self.user.username}"

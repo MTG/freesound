@@ -41,7 +41,7 @@ class ApiV2ClientAdmin(admin.ModelAdmin):
     raw_id_fields = ("user", "oauth_client")
     readonly_fields = ("created", "get_last_7_days_usage")
     search_fields = ("=user__username", "name", "=oauth_client__client_id", "=key", "description")
-    list_filter = ("status", "throttling_level")
+    list_filter = ("status", "throttling_level", "is_commercial")
     list_display = ("name", "url", "get_user_link", "status", "throttling_level", "get_today_usage", "created")
     actions = [make_set_throttling_level_action(level) for level in settings.APIV2_BASIC_THROTTLING_RATES_PER_LEVELS]
 

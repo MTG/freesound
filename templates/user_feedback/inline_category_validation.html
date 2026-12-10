@@ -35,17 +35,10 @@
                 <div class="v-spacing-2"><label>Please choose a subcategory as well...</label></div>
                 <div class="line-height-50">
                     {% for value, label in form.fields.selected_category.choices %}
-                        {% if value == sound.category_code %}
-                            {# The current category is greyed out and cannot be picked. #}
-                            <button type="button" class="btn no-hover btn-inverse btn-subcategory" top_level="{{ value|get_bst_taxonomy_top_level_category_key }}" data_value="{{ value }}" disabled style="cursor: not-allowed;" title="This is the current category. To keep it, click 'Yes'.">
-                                {{ label }}
-                            </button>
-                        {% else %}
-                            <button type="button" class="btn no-hover btn-inverse btn-subcategory tooltip_top" top_level="{{ value|get_bst_taxonomy_top_level_category_key }}" data_value="{{ value }}">
-                                {{ label }}
-                                <span class="tooltiptext">{{ value|get_bst_taxonomy_description|safe }}</span>
-                            </button>
-                        {% endif %}
+                        <button type="button" class="btn no-hover btn-inverse btn-subcategory tooltip_top" top_level="{{ value|get_bst_taxonomy_top_level_category_key }}" data_value="{{ value }}">
+                            {{ label }}
+                            <span class="tooltiptext">{{ value|get_bst_taxonomy_description|safe }}</span>
+                        </button>
                     {% endfor %}
                 </div>
             </div>

@@ -6,6 +6,9 @@
      class="inline-experiment-box" data-experiment-hide-after-thanks>
     {# sound_id travels as a named input so the generic binder posts it without knowing this experiment's fields. #}
     <input type="hidden" name="sound_id" value="{{ sound.id }}">
+    {# Plays and time in the page, filled in by experiments.js. #}
+    <input type="hidden" name="played_sounds" data-experiment-played-sounds>
+    <input type="hidden" name="seconds_in_page" data-experiment-seconds-in-page>
     {# Circled "i" pinned top-right; opens the info + opt-out modal below (binder -> activateModal). #}
     <div class="text-right" style="position: absolute; right: 15px;">
     {% include "user_feedback/info_button.html" %}

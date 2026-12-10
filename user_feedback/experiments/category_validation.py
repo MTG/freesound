@@ -2,7 +2,7 @@ from django import forms
 from django.conf import settings
 
 from sounds.models import Sound
-from user_feedback.experiments.base import SingleSoundExperiment, SingleSoundFeedbackForm
+from user_feedback.experiments.base import SingleSoundExperiment, SingleSoundFeedbackForm, SoundListFeedbackForm
 
 
 class CategoryValidationForm(SingleSoundFeedbackForm):
@@ -12,6 +12,9 @@ class CategoryValidationForm(SingleSoundFeedbackForm):
         answer: the user's yes/no response.
         selected_category: which category fits better. Required when answer is "no".
         text: optional free-text comment.
+        played_sounds: hidden field with the sounds played in the page before answering,
+            each with the second of its first play, its number of plays, and the seconds listened.
+        seconds_in_page: hidden field with the seconds from the page load to the answer.
 
     The inline box saves nothing on click: clicking an answer expands the box (the
     "no" answer also reveals the category picker) and only Send stores the row.
@@ -48,6 +51,12 @@ class CategoryValidationForm(SingleSoundFeedbackForm):
         max_length=2000,
         label="Anything else? (optional)",
     )
+
+    # Info about the plays filled by experiments.js
+    played_sounds = forms.CharField(required=False, max_length=2000)
+    seconds_in_page = forms.FloatField(required=False, min_value=0)
+
+    clean_played_sounds = SoundListFeedbackForm.clean_played_sounds
 
     def clean(self):
         # "No" means the category is wrong, so a corrected one is required; "yes" is not.

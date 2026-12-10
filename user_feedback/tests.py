@@ -121,10 +121,18 @@ class SubmitViewTest(TestCase):
                 "sound_id": self.sound.id,
                 "selected_category": "",
                 "text": "",
+                "played_sounds": [],
+                "seconds_in_page": None,
                 "sound_category": "fx-o",
                 "sound_category_source": "u",
             },
         )
+
+    def test_plays_and_time_are_saved(self):
+        self._submit(answer="yes", played_sounds=f"{self.sound.id}:9.1:2:20.5", seconds_in_page="31.4")
+        data = self._rows().get().data
+        self.assertEqual(data["played_sounds"], [[self.sound.id, 9.1, 2, 20.5]])
+        self.assertEqual(data["seconds_in_page"], 31.4)
 
     def test_yes_ajax_returns_json(self):
         response = self._submit(ajax=True, answer="yes")

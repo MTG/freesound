@@ -256,12 +256,15 @@ class ShownForm(forms.Form):
         sound_id: sound of the question, not for the overall question of a list.
         page_view_id: id of the page, the same as in its answers (if the experiment has one).
         seconds_in_page: seconds from the page load until it was shown.
+        sound_category, sound_category_source: category shown and its source, as in the answers (category_validation).
     """
 
     list = forms.CharField(required=False, max_length=2000)
     sound_id = forms.IntegerField(required=False)
     page_view_id = forms.CharField(required=False, max_length=100)
     seconds_in_page = forms.FloatField(required=False, min_value=0)
+    sound_category = forms.CharField(required=False, max_length=100)
+    sound_category_source = forms.CharField(required=False, max_length=1)
 
 
 class PageEventsForm(forms.Form):

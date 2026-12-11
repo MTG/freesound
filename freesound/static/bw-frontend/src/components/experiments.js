@@ -236,16 +236,20 @@ const sendShown = box => {
   );
   const sharedInputs = shared ? collectNamedInputs(shared) : {};
   const data = new FormData();
-  data.append('csrfmiddlewaretoken', getCookie('csrftoken'));
-  data.append('experiment_id', box.dataset.experimentId);
-  data.append('list', shared ? shared.dataset.experimentList || '' : '');
-  data.append('sound_id', collectNamedInputs(box).sound_id || '');
+  // The inputs of the box (e.g. sound_id), the server keeps only the ones it knows.
+  // The fields set below replace the ones of the box with the same name.
+  Object.entries(collectNamedInputs(box)).forEach(([name, value]) =>
+    data.append(name, value)
+  );
+  data.set('csrfmiddlewaretoken', getCookie('csrftoken'));
+  data.set('experiment_id', box.dataset.experimentId);
+  data.set('list', shared ? shared.dataset.experimentList || '' : '');
   if (shared && shared.dataset.experimentPageViewField)
-    data.append(
+    data.set(
       'page_view_id',
       sharedInputs[shared.dataset.experimentPageViewField]
     );
-  data.append('seconds_in_page', secondsInPage());
+  data.set('seconds_in_page', secondsInPage());
   navigator.sendBeacon(box.dataset.shownUrl, data);
 };
 

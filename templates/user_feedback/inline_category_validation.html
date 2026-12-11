@@ -6,6 +6,9 @@
      class="inline-experiment-box" data-experiment-hide-after-thanks>
     {# sound_id travels as a named input so the generic binder posts it without knowing this experiment's fields. #}
     <input type="hidden" name="sound_id" value="{{ sound.id }}">
+    {# The category shown and its source ("u" uploader, "a" automatic), sent when the box is shown. #}
+    <input type="hidden" name="sound_category" value="{{ sound.category_code }}">
+    <input type="hidden" name="sound_category_source" value="{% if sound.bst_category %}u{% else %}a{% endif %}">
     {# Plays and time in the page, filled in by experiments.js. #}
     <input type="hidden" name="played_sounds" data-experiment-played-sounds>
     <input type="hidden" name="seconds_in_page" data-experiment-seconds-in-page>

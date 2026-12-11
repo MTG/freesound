@@ -646,6 +646,12 @@ class ShownViewTest(TestCase):
         self.assertEqual(self.client.post(url, {**data, "experiment_id": "nope"}).status_code, 404)
         self.assertEqual(FeedbackShown.objects.count(), 1)
 
+    def test_shown_category_validation_keeps_the_category(self):
+        self.client.force_login(User.objects.create_user("listener"))
+        data = {"experiment_id": "category_validation", "sound_category": "m-sp", "sound_category_source": "a"}
+        self.client.post(reverse("user-feedback-shown"), data)
+        self.assertEqual(FeedbackShown.objects.get().data, {"sound_category": "m-sp", "sound_category_source": "a"})
+
 
 class FeedbackExperimentTest(TestCase):
     fixtures = ["licenses"]

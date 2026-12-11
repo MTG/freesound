@@ -273,6 +273,7 @@ WHITENOISE_ROOT = os.path.join(os.path.dirname(__file__), "../webroot")
 # Serve api docs from here with whitenoise. see freesound.whitenoise.FreesoundWhiteNoiseMiddleware
 API_DOCS_ROOT = os.path.join(os.path.dirname(__file__), "../_docs/api/build/html")
 WHITENOISE_INDEX_FILE = True
+WHITENOISE_MIMETYPES = {".webmanifest": "application/manifest+json"}
 
 STORAGES = {
     "default": {

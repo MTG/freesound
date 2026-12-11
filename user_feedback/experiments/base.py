@@ -188,6 +188,7 @@ class SoundListFeedbackForm(forms.Form):
         played_sounds: hidden field with the sounds played in the page before answering,
             each with the second of its first play, its number of plays, and the seconds listened.
         seconds_in_page: hidden field with the seconds from the page load to the answer.
+        referrer: hidden field with the page the user came from (only the site if it is not Freesound).
     """
 
     KIND_CHOICES = [("sound", "Sound question"), ("overall", "Overall question")]
@@ -208,6 +209,7 @@ class SoundListFeedbackForm(forms.Form):
     # Info about the plays filled by experiments.js
     played_sounds = forms.CharField(required=False, max_length=2000)
     seconds_in_page = forms.FloatField(required=False, min_value=0)
+    referrer = forms.CharField(required=False, max_length=2000)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

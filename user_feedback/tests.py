@@ -123,6 +123,7 @@ class SubmitViewTest(TestCase):
                 "text": "",
                 "played_sounds": [],
                 "seconds_in_page": None,
+                "referrer": "",
                 "sound_category": "fx-o",
                 "sound_category_source": "u",
             },
@@ -133,6 +134,10 @@ class SubmitViewTest(TestCase):
         data = self._rows().get().data
         self.assertEqual(data["played_sounds"], [[self.sound.id, 9.1, 2, 20.5]])
         self.assertEqual(data["seconds_in_page"], 31.4)
+
+    def test_referrer_is_saved(self):
+        self._submit(answer="yes", referrer="https://freesound.org/search/?q=rain")
+        self.assertEqual(self._rows().get().data["referrer"], "https://freesound.org/search/?q=rain")
 
     def test_yes_ajax_returns_json(self):
         response = self._submit(ajax=True, answer="yes")
@@ -457,6 +462,7 @@ class CategoryFilterFeedbackTest(TestCase):
             position=3,
             played_sounds=f"{sound.id}:12:3:20.5",
             seconds_in_page="30",
+            referrer="https://freesound.org/search/?q=piano",
         )
         self.assertEqual(response.status_code, 200)
         data = self._rows().get().data
@@ -466,6 +472,7 @@ class CategoryFilterFeedbackTest(TestCase):
         self.assertEqual(data["position"], 3)
         self.assertEqual(data["played_sounds"], [[sound.id, 12, 3, 20.5]])
         self.assertEqual(data["seconds_in_page"], 30)
+        self.assertEqual(data["referrer"], "https://freesound.org/search/?q=piano")
         # Check "overall" fields are not saved
         self.assertNotIn("rating", data)
 

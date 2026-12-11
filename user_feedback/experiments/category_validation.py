@@ -15,6 +15,7 @@ class CategoryValidationForm(SingleSoundFeedbackForm):
         played_sounds: hidden field with the sounds played in the page before answering,
             each with the second of its first play, its number of plays, and the seconds listened.
         seconds_in_page: hidden field with the seconds from the page load to the answer.
+        referrer: hidden field with the page the user came from (only the site if it is not Freesound).
 
     The inline box saves nothing on click: clicking an answer expands the box (the
     "no" answer also reveals the category picker) and only Send stores the row.
@@ -55,6 +56,7 @@ class CategoryValidationForm(SingleSoundFeedbackForm):
     # Info about the plays filled by experiments.js
     played_sounds = forms.CharField(required=False, max_length=2000)
     seconds_in_page = forms.FloatField(required=False, min_value=0)
+    referrer = forms.CharField(required=False, max_length=2000)
 
     clean_played_sounds = SoundListFeedbackForm.clean_played_sounds
 

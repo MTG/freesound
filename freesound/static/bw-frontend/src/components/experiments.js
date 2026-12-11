@@ -102,6 +102,7 @@ const fillPlayInputs = () => {
       .join(',')
   );
   fill('[data-experiment-seconds-in-page]', secondsInPage());
+  fill('[data-experiment-referrer]', document.referrer);
 };
 
 // Seconds when the page is hidden and seen again (hide, show, hide...).

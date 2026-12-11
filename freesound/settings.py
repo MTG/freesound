@@ -985,12 +985,23 @@ CELERY_CLUSTERING_TASK_QUEUE_NAME = "clustering_queue"
 # -------------------------------------------------------------------------------
 # Sentry
 
+
+def sentry_traces_sampler(sampling_context):
+    path = sampling_context.get("wsgi_environ", {}).get("PATH_INFO", "")
+    if path.startswith(STATIC_URL):
+        return 0
+    parent_sampled = sampling_context.get("parent_sampled")
+    if parent_sampled is not None:
+        return parent_sampled
+    return TRACES_SAMPLE_RATE
+
+
 if SENTRY_DSN:
     sentry_sdk.init(
         dsn=SENTRY_DSN,
         integrations=[DjangoIntegration()],
         send_default_pii=True,
-        traces_sample_rate=TRACES_SAMPLE_RATE,
+        traces_sampler=sentry_traces_sampler,
         profile_session_sample_rate=TRACES_SAMPLE_RATE,
         profile_lifecycle="trace",
     )

@@ -4,9 +4,8 @@ import { dismissModal, activateModal } from './modal';
 import { prepareCategoryFormFields } from './bstCategoryFormField';
 import { getCookie } from '../utils/cookies';
 
-// Generic wiring for inline "feedback experiment" boxes (see user_feedback). Nothing
-// experiment-specific lives here: every box declares its own behaviour with data-
-// attributes in its template, so a new experiment needs no changes to this file.
+// Shared code for the inline "feedback experiment" boxes (see user_feedback).
+// Each box sets its behaviour with data attributes, so new experiments need no changes here.
 
 // First field-error message out of the submit view's JSON 400 body.
 const firstFormError = responseText => {
@@ -159,27 +158,28 @@ const trackPageEvents = () => {
   });
 };
 
-// What the user did from the query until filtering by a category: seconds, sounds played and pages seen.
-// It is kept in the tab and only sent with an answer. It is empty if not known (e.g. a link to the filtered page).
-/* global userIsAuthenticated */
-const BEFORE_CATEGORY_KEY = 'experimentsBeforeCategory';
-let beforeCategory = '';
-
-const readBeforeCategory = () => {
+// Values kept in the tab across pages.
+const readFromTab = key => {
   try {
-    return JSON.parse(sessionStorage.getItem(BEFORE_CATEGORY_KEY));
+    return JSON.parse(sessionStorage.getItem(key));
   } catch (error) {
     return null;
   }
 };
 
-const writeBeforeCategory = state => {
+const writeToTab = (key, value) => {
   try {
-    sessionStorage.setItem(BEFORE_CATEGORY_KEY, JSON.stringify(state));
+    sessionStorage.setItem(key, JSON.stringify(value));
   } catch (error) {
     // Then it is not known
   }
 };
+
+// What the user did from the query until filtering by a category: seconds, sounds played and pages seen.
+// It is kept in the tab and only sent with an answer. It is empty if not known (e.g. a link to the filtered page).
+/* global userIsAuthenticated */
+const BEFORE_CATEGORY_KEY = 'experimentsBeforeCategory';
+let beforeCategory = '';
 
 const trackSearchBeforeCategory = () => {
   if (typeof userIsAuthenticated === 'undefined' || !userIsAuthenticated)
@@ -190,14 +190,14 @@ const trackSearchBeforeCategory = () => {
   // A reload or the back button is not a new page
   const navigation = performance.getEntriesByType('navigation')[0];
   const isNewPage = !navigation || navigation.type === 'navigate';
-  let state = readBeforeCategory();
+  let state = readFromTab(BEFORE_CATEGORY_KEY);
 
   if (hasCategory) {
     // The first page with a category ends the count
     if (state && state.query === query) {
       if (!state.categorySeconds) {
         state.categorySeconds = toSeconds(Date.now() - state.start);
-        writeBeforeCategory(state);
+        writeToTab(BEFORE_CATEGORY_KEY, state);
       }
       beforeCategory = `${state.categorySeconds}:${state.plays.length}:${state.pages}`;
     }
@@ -213,14 +213,14 @@ const trackSearchBeforeCategory = () => {
   } else if (isNewPage) {
     state.pages += 1;
   }
-  writeBeforeCategory(state);
+  writeToTab(BEFORE_CATEGORY_KEY, state);
   document.addEventListener(
     'play',
     event => {
       const player = event.target.closest('[data-sound-id]');
       if (!player || state.plays.includes(player.dataset.soundId)) return;
       state.plays.push(player.dataset.soundId);
-      writeBeforeCategory(state);
+      writeToTab(BEFORE_CATEGORY_KEY, state);
     },
     true
   );
@@ -312,10 +312,52 @@ const placeAfterSound = box => {
   return true;
 };
 
+// Questions answered in this tab. The back button can show an old copy of a page,
+// with questions answered after it was loaded, so those are removed.
+const ANSWERED_KEY = 'experimentsAnswered';
+
+const readAnswered = () => readFromTab(ANSWERED_KEY) || [];
+
+// A question is known by its experiment, its list (e.g. a search) and its sound.
+// The overall question of a list has no sound.
+const questionId = (box, soundId) => {
+  const shared = document.querySelector(
+    `[data-experiment-shared="${box.dataset.experimentId}"]`
+  );
+  const list = shared ? shared.dataset.experimentList : '';
+  return [box.dataset.experimentId, list, soundId || ''].join('|');
+};
+
+const boxQuestionId = box => questionId(box, collectNamedInputs(box).sound_id);
+
+const rememberAnswered = box =>
+  writeToTab(ANSWERED_KEY, [...readAnswered(), boxQuestionId(box)]);
+
+// Answering the overall question closes all the questions of its list.
+const removeIfAnswered = box => {
+  const answered = readAnswered();
+  if (
+    !answered.includes(boxQuestionId(box)) &&
+    !answered.includes(questionId(box))
+  )
+    return false;
+  box.remove();
+  return true;
+};
+
+// The back button can also show the page as it was left, without loading it again.
+window.addEventListener('pageshow', event => {
+  if (event.persisted)
+    document
+      .querySelectorAll('[data-experiment-box]')
+      .forEach(removeIfAnswered);
+});
+
 // One box: pick an answer (which may reveal extra fields), then Send posts it over
 // AJAX. A box without a Send button is saved when an answer is clicked.
 // Validation is left to the server, which replies with a JSON 400 we surface.
 const bindFeedbackBox = box => {
+  if (removeIfAnswered(box)) return;
   if (box.dataset.experimentPlaceAfter && !placeAfterSound(box)) return;
   // Wire the two-level category picker if this experiment's box uses one.
   if (box.querySelector('.bst-category-field')) {
@@ -361,6 +403,8 @@ const bindFeedbackBox = box => {
         }
       ),
       () => {
+        // Before the thanks replaces the inputs of the box.
+        rememberAnswered(box);
         answeredExperimentIds.add(box.dataset.experimentId);
         box.innerHTML = `${box.dataset.thanks || 'Thanks for your feedback!'}`;
         // Hide the answered toast and boxes a bit after the thanks.

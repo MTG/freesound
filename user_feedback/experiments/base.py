@@ -402,5 +402,6 @@ class SoundListExperiment(Experiment):
             "overall_question_plays": self.overall_question_plays,
             "overall_question_delay_seconds": self.overall_question_delay_seconds,
             "page_view_field": self.page_view_field,
+            "list_id": ":".join(str(value) for value in key.values()),  # same for every page of a search
             **self.overall_context(info, **kwargs),
         }

@@ -188,6 +188,7 @@ class SoundListFeedbackForm(forms.Form):
         played_sounds: hidden field with the sounds played in the page before answering,
             each with the second of its first play, its number of plays, and the seconds listened.
         seconds_in_page: hidden field with the seconds from the page load to the answer.
+        referrer: hidden field with the page the user came from (only the site if it is not Freesound).
     """
 
     KIND_CHOICES = [("sound", "Sound question"), ("overall", "Overall question")]
@@ -208,6 +209,7 @@ class SoundListFeedbackForm(forms.Form):
     # Info about the plays filled by experiments.js
     played_sounds = forms.CharField(required=False, max_length=2000)
     seconds_in_page = forms.FloatField(required=False, min_value=0)
+    referrer = forms.CharField(required=False, max_length=2000)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -244,6 +246,25 @@ class SoundListFeedbackForm(forms.Form):
             ]
         except ValueError:
             return None
+
+
+class ShownForm(forms.Form):
+    """A question that was shown in the page, sent by experiments.js.
+
+    Fields (only the ones that apply are saved):
+        list: id of the list of the question (e.g. the search), not for a single sound.
+        sound_id: sound of the question, not for the overall question of a list.
+        page_view_id: id of the page, the same as in its answers (if the experiment has one).
+        seconds_in_page: seconds from the page load until it was shown.
+        sound_category, sound_category_source: category shown and its source, as in the answers (category_validation).
+    """
+
+    list = forms.CharField(required=False, max_length=2000)
+    sound_id = forms.IntegerField(required=False)
+    page_view_id = forms.CharField(required=False, max_length=100)
+    seconds_in_page = forms.FloatField(required=False, min_value=0)
+    sound_category = forms.CharField(required=False, max_length=100)
+    sound_category_source = forms.CharField(required=False, max_length=1)
 
 
 class PageEventsForm(forms.Form):
@@ -288,8 +309,8 @@ class SoundListExperiment(Experiment):
       - Overall question: a question about the whole list, shown in a toast at the bottom of the page
         after overall_question_plays sounds of the list are played (and overall_question_delay_seconds).
         Each experiment writes it: its fields (in the form, see SoundListFeedbackForm.OVERALL_FIELDS)
-        and its template (overall_question_template). Answering it closes the questions of the list,
-        and the same list is not asked again.
+        and its template (overall_question_template). It is not asked again for a list
+        already rated, but the sound questions of the list still are.
 
     The arguments of the tag are passed to the hooks below, so the page gives the experiment what
     it needs to know about the list (e.g. the search), and the experiment knows nothing about pages.
@@ -337,11 +358,8 @@ class SoundListExperiment(Experiment):
         return bool(self.get_sounds(**kwargs))
 
     def is_throttled(self, request, **kwargs):
-        # Opt-out hides everything, and answering the overall question closes the questions of the
-        # list. Sounds already answered are skipped in inline_context.
-        if self.has_opted_out(request.user):
-            return True
-        return self._answers(request.user, self.list_key(**kwargs), "overall").exists()
+        # Opt-out hides everything. Questions already answered are skipped in inline_context.
+        return self.has_opted_out(request.user)
 
     def sampling_key(self, request, **kwargs):
         # Per list, so a user is asked in some of the lists they see.
@@ -349,7 +367,8 @@ class SoundListExperiment(Experiment):
 
     def save_page_events(self, user, data, country_iso_code=""):
         """Saves when the page was hidden and seen again, only if the user answered something in it.
-        The last ones sent replace the ones saved before."""
+        The last ones sent replace the ones saved before.
+        If the page is loaded again, the earlier loads are kept separately."""
         if self.page_view_field is None:
             return False
         answers = UserFeedback.objects.filter(
@@ -364,9 +383,17 @@ class SoundListExperiment(Experiment):
             "played_sounds": data["played_sounds"],
             "seconds_in_page": data["seconds_in_page"],
         }
-        updated = answers.filter(data__kind="page").update(data=page_data)
-        if not updated:
+        page = answers.filter(data__kind="page").first()
+        if page is None:
             self.save_response(user, page_data, country_iso_code=country_iso_code)
+            return True
+        earlier_loads = page.data.pop("earlier_loads", [])
+        if (data["seconds_in_page"] or 0) < (page.data.get("seconds_in_page") or 0):
+            earlier_loads.append(page.data)
+        if earlier_loads:
+            page_data["earlier_loads"] = earlier_loads
+        page.data = page_data
+        page.save(update_fields=["data"])
         return True
 
     def _answers(self, user, key, kind):
@@ -394,6 +421,7 @@ class SoundListExperiment(Experiment):
             "config": self.config,
             "info": info,
             "sound_questions": sound_questions,
+            "overall_answered": self._answers(request.user, key, "overall").exists(),
             "sound_question": self.sound_question,
             "sound_question_template": self.sound_question_template,
             "sound_container": self.sound_container,
@@ -402,5 +430,6 @@ class SoundListExperiment(Experiment):
             "overall_question_plays": self.overall_question_plays,
             "overall_question_delay_seconds": self.overall_question_delay_seconds,
             "page_view_field": self.page_view_field,
+            "list_id": ":".join(str(value) for value in key.values()),  # same for every page of a search
             **self.overall_context(info, **kwargs),
         }

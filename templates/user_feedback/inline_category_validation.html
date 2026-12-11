@@ -2,10 +2,17 @@
 {# Inline "category validation" box; shown by sounds.views.sound only when the category_validation experiment is on. #}
 {# Neither answer saves on click: it expands the box and only Send confirms it, so a misclick costs nothing. #}
 {# Bound by the generic components/experiments.js via the data-experiment-* attributes below; no per-experiment JS. #}
-<div data-experiment-box data-experiment-id="category_validation" data-submit-url="{% url 'user-feedback-submit' %}"
+<div data-experiment-box data-experiment-id="category_validation" data-submit-url="{% url 'user-feedback-submit' %}" data-shown-url="{% url 'user-feedback-shown' %}"
      class="inline-experiment-box" data-experiment-hide-after-thanks>
     {# sound_id travels as a named input so the generic binder posts it without knowing this experiment's fields. #}
     <input type="hidden" name="sound_id" value="{{ sound.id }}">
+    {# The category shown and its source ("u" uploader, "a" automatic), sent when the box is shown. #}
+    <input type="hidden" name="sound_category" value="{{ sound.category_code }}">
+    <input type="hidden" name="sound_category_source" value="{% if sound.bst_category %}u{% else %}a{% endif %}">
+    {# Plays and time in the page, filled in by experiments.js. #}
+    <input type="hidden" name="played_sounds" data-experiment-played-sounds>
+    <input type="hidden" name="seconds_in_page" data-experiment-seconds-in-page>
+    <input type="hidden" name="referrer" data-experiment-referrer>
     {# Circled "i" pinned top-right; opens the info + opt-out modal below (binder -> activateModal). #}
     <div class="text-right" style="position: absolute; right: 15px;">
     {% include "user_feedback/info_button.html" %}
@@ -35,10 +42,17 @@
                 <div class="v-spacing-2"><label>Please choose a subcategory as well...</label></div>
                 <div class="line-height-50">
                     {% for value, label in form.fields.selected_category.choices %}
-                        <button type="button" class="btn no-hover btn-inverse btn-subcategory tooltip_top" top_level="{{ value|get_bst_taxonomy_top_level_category_key }}" data_value="{{ value }}">
-                            {{ label }}
-                            <span class="tooltiptext">{{ value|get_bst_taxonomy_description|safe }}</span>
-                        </button>
+                        {% if value == sound.category_code %}
+                            {# The current category is greyed out and cannot be picked. #}
+                            <button type="button" class="btn no-hover btn-inverse btn-subcategory" top_level="{{ value|get_bst_taxonomy_top_level_category_key }}" data_value="{{ value }}" disabled style="cursor: not-allowed;" title="This is the current category. To keep it, click 'Yes'.">
+                                {{ label }}
+                            </button>
+                        {% else %}
+                            <button type="button" class="btn no-hover btn-inverse btn-subcategory tooltip_top" top_level="{{ value|get_bst_taxonomy_top_level_category_key }}" data_value="{{ value }}">
+                                {{ label }}
+                                <span class="tooltiptext">{{ value|get_bst_taxonomy_description|safe }}</span>
+                            </button>
+                        {% endif %}
                     {% endfor %}
                 </div>
             </div>

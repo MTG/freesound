@@ -38,6 +38,31 @@ class UserFeedback(models.Model):
         return f"{who} / {self.experiment_id} @ {self.created:%Y-%m-%d}"
 
 
+class FeedbackShown(models.Model):
+    """A question of an experiment that was shown to a user, answered or not.
+
+    Kept apart from UserFeedback so the answers stay only answers.
+    """
+
+    experiment_id = models.CharField(max_length=100, db_index=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="feedback_shown",
+    )
+    data = models.JSONField(default=dict, blank=True)
+    created = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ("-created",)
+
+    def __str__(self):
+        who = self.user or "deleted user"
+        return f"{who} saw {self.experiment_id} @ {self.created:%Y-%m-%d}"
+
+
 class FeedbackOptOut(models.Model):
     """A row exists <=> this user opted out of this experiment ("don't ask again").
 

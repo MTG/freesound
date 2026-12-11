@@ -2,7 +2,7 @@
 {# Inline "category validation" box; shown by sounds.views.sound only when the category_validation experiment is on. #}
 {# Neither answer saves on click: it expands the box and only Send confirms it, so a misclick costs nothing. #}
 {# Bound by the generic components/experiments.js via the data-experiment-* attributes below; no per-experiment JS. #}
-<div data-experiment-box data-experiment-id="category_validation" data-submit-url="{% url 'user-feedback-submit' %}"
+<div data-experiment-box data-experiment-id="category_validation" data-submit-url="{% url 'user-feedback-submit' %}" data-shown-url="{% url 'user-feedback-shown' %}"
      class="inline-experiment-box" data-experiment-hide-after-thanks>
     {# sound_id travels as a named input so the generic binder posts it without knowing this experiment's fields. #}
     <input type="hidden" name="sound_id" value="{{ sound.id }}">

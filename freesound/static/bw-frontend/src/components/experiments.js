@@ -227,6 +227,28 @@ const trackSearchBeforeCategory = () => {
   );
 };
 
+// Sends once that a question was shown, so the questions not answered can be counted.
+const sendShown = box => {
+  if (box.dataset.experimentShown || !box.dataset.shownUrl) return;
+  box.dataset.experimentShown = '1';
+  const shared = document.querySelector(
+    `[data-experiment-shared="${box.dataset.experimentId}"]`
+  );
+  const sharedInputs = shared ? collectNamedInputs(shared) : {};
+  const data = new FormData();
+  data.append('csrfmiddlewaretoken', getCookie('csrftoken'));
+  data.append('experiment_id', box.dataset.experimentId);
+  data.append('list', shared ? shared.dataset.experimentList || '' : '');
+  data.append('sound_id', collectNamedInputs(box).sound_id || '');
+  if (shared && shared.dataset.experimentPageViewField)
+    data.append(
+      'page_view_id',
+      sharedInputs[shared.dataset.experimentPageViewField]
+    );
+  data.append('seconds_in_page', secondsInPage());
+  navigator.sendBeacon(box.dataset.shownUrl, data);
+};
+
 // Runs the callback Y seconds after X different sounds are played in the page.
 const afterPlays = (element, callback) => {
   const plays = Number(element.dataset.experimentPlays || 0);
@@ -246,6 +268,7 @@ const bindShowOnPlay = box => {
   const soundId = box.dataset.experimentShowOnPlay;
   const show = () => {
     box.style.display = '';
+    sendShown(box);
   };
   const showIfPlayed = () => {
     if (playedSounds.has(soundId)) show();
@@ -261,6 +284,7 @@ const TOAST_ANIMATION_DURATION_MS = 260;
 const HIDE_AFTER_THANKS_MS = 3000;
 
 const showToastBox = toast => {
+  sendShown(toast);
   toast.classList.add('toast-experiment');
   toast.style.display = 'block';
   // Force reflow so the show animation runs.
@@ -367,6 +391,8 @@ const bindFeedbackBox = box => {
   const isToast = box.hasAttribute('data-experiment-toast');
   if (isToast) bindToastBox(box);
   if (box.dataset.experimentShowOnPlay) bindShowOnPlay(box);
+  // The other boxes are in the page from the start
+  if (!isToast && !box.dataset.experimentShowOnPlay) sendShown(box);
   const expand = box.querySelector('[data-experiment-expand]');
   const answerButtons = [...box.querySelectorAll('[data-experiment-answer]')];
   const extras = [...box.querySelectorAll('[data-experiment-answer-extra]')];

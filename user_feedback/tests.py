@@ -12,7 +12,7 @@ from sounds.models import Download, SoundAnalysis
 from user_feedback.experiments.base import Experiment
 from user_feedback.experiments.category_filter_feedback import CategoryFilterFeedback
 from user_feedback.experiments.category_validation import CategoryValidation
-from user_feedback.models import FeedbackExperiment, FeedbackOptOut, UserFeedback
+from user_feedback.models import FeedbackExperiment, FeedbackOptOut, FeedbackShown, UserFeedback
 from utils.search.search_query_processor import SearchQueryProcessor
 from utils.test_helpers import create_user_and_sounds
 
@@ -622,6 +622,24 @@ class CategoryFilterFeedbackTest(TestCase):
         self.assertEqual(self._page_rows().count(), 0)
 
 
+class ShownViewTest(TestCase):
+    def test_shown_question_is_saved(self):
+        user = User.objects.create_user("listener")
+        self.client.force_login(user)
+        url = reverse("user-feedback-shown")
+        data = {"experiment_id": "category_filter_feedback", "list": "Music::piano", "sound_id": 7}
+        self.assertEqual(self.client.post(url, data).status_code, 204)
+        shown = FeedbackShown.objects.get()
+        self.assertEqual(shown.user, user)
+        self.assertEqual(shown.data["sound_id"], 7)
+        # Check it is not an answer
+        self.assertEqual(UserFeedback.objects.count(), 0)
+        # Check wrong data and unknown experiments are not saved
+        self.assertEqual(self.client.post(url, {**data, "sound_id": "x"}).status_code, 400)
+        self.assertEqual(self.client.post(url, {**data, "experiment_id": "nope"}).status_code, 404)
+        self.assertEqual(FeedbackShown.objects.count(), 1)
+
+
 class FeedbackExperimentTest(TestCase):
     fixtures = ["licenses"]
 
@@ -639,9 +657,12 @@ class FeedbackExperimentTest(TestCase):
         experiment = FeedbackExperiment.objects.get(experiment_id="category_validation")
         self.client.force_login(user)
         url = reverse("admin:user_feedback_feedbackexperiment_actions", args=[experiment.id, "download_feedback"])
+        FeedbackShown.objects.create(experiment_id="category_validation", data={"sound_id": 1})
+        FeedbackShown.objects.create(experiment_id="category_filter_feedback", data={"sound_id": 2})
         # Check the file has only the feedback of this experiment
-        rows = self.client.post(url).json()["answers"]
-        self.assertEqual([row["data"] for row in rows], [{"answer": "yes"}])
+        file = self.client.post(url).json()
+        self.assertEqual([row["data"] for row in file["answers"]], [{"answer": "yes"}])
+        self.assertEqual([row["data"] for row in file["shown"]], [{"sound_id": 1}])
 
     def test_download_feedback_has_the_downloads_of_who_answered(self):
         admin_user = User.objects.create_superuser("admin", email="admin@freesound.org", password="testpass")

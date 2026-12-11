@@ -248,6 +248,22 @@ class SoundListFeedbackForm(forms.Form):
             return None
 
 
+class ShownForm(forms.Form):
+    """A question that was shown in the page, sent by experiments.js.
+
+    Fields (only the ones that apply are saved):
+        list: id of the list of the question (e.g. the search), not for a single sound.
+        sound_id: sound of the question, not for the overall question of a list.
+        page_view_id: id of the page, the same as in its answers (if the experiment has one).
+        seconds_in_page: seconds from the page load until it was shown.
+    """
+
+    list = forms.CharField(required=False, max_length=2000)
+    sound_id = forms.IntegerField(required=False)
+    page_view_id = forms.CharField(required=False, max_length=100)
+    seconds_in_page = forms.FloatField(required=False, min_value=0)
+
+
 class PageEventsForm(forms.Form):
     """When the page of a sound list was hidden and seen again, sent by experiments.js.
 

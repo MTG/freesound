@@ -544,9 +544,11 @@ class CategoryFilterFeedbackTest(TestCase):
         self.assertIn("Music</a> category?", html)
         self.assertIn("data-experiment-optout", html)
         self.assertIn("Evaluating Category Filters in Freesound Search", html)
-        # Check the toast and the questions are not shown again after rating this search
+        # Check the toast is not shown again after rating this search, but the sound questions are
         self._submit(kind="overall", rating="4")
-        self.assertEqual(self._render(), "")
+        html = self._render()
+        self.assertNotIn("data-experiment-toast", html)
+        self.assertEqual(len(self._question_sound_ids(html)), len(self.sounds))
         # Check the toast is shown again for another search in the same category
         self.assertIn("data-experiment-toast", self._render(q="guitar"))
 

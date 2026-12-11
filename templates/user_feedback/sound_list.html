@@ -19,7 +19,8 @@
 </div>
 
 {# Overall question, in a toast at the bottom of the page shown after some sounds are played (data-experiment-toast). #}
-{# Its content (question and inputs) is the template of the experiment. #}
+{# Its content (question and inputs) is the template of the experiment. Not shown again once answered. #}
+{% if not overall_answered %}
 <div class="toast toast-experiment" role="region" aria-label="Feedback question" style="z-index: 1040; font-weight: normal;"
      data-experiment-box data-experiment-toast data-experiment-plays="{{ overall_question_plays }}" data-experiment-delay="{{ overall_question_delay_seconds }}"
      {% if overall_answer_field %}data-experiment-answer-name="{{ overall_answer_field }}"{% endif %}
@@ -32,6 +33,7 @@
     </div>
     {% include overall_question_template %}
 </div>
+{% endif %}
 
 {# Study information sheet + opt-out in "i" of the toast. #}
 {% include "user_feedback/info_modal.html" %}

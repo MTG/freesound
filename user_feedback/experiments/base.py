@@ -306,8 +306,8 @@ class SoundListExperiment(Experiment):
       - Overall question: a question about the whole list, shown in a toast at the bottom of the page
         after overall_question_plays sounds of the list are played (and overall_question_delay_seconds).
         Each experiment writes it: its fields (in the form, see SoundListFeedbackForm.OVERALL_FIELDS)
-        and its template (overall_question_template). Answering it closes the questions of the list,
-        and the same list is not asked again.
+        and its template (overall_question_template). It is not asked again for a list
+        already rated, but the sound questions of the list still are.
 
     The arguments of the tag are passed to the hooks below, so the page gives the experiment what
     it needs to know about the list (e.g. the search), and the experiment knows nothing about pages.
@@ -355,11 +355,8 @@ class SoundListExperiment(Experiment):
         return bool(self.get_sounds(**kwargs))
 
     def is_throttled(self, request, **kwargs):
-        # Opt-out hides everything, and answering the overall question closes the questions of the
-        # list. Sounds already answered are skipped in inline_context.
-        if self.has_opted_out(request.user):
-            return True
-        return self._answers(request.user, self.list_key(**kwargs), "overall").exists()
+        # Opt-out hides everything. Questions already answered are skipped in inline_context.
+        return self.has_opted_out(request.user)
 
     def sampling_key(self, request, **kwargs):
         # Per list, so a user is asked in some of the lists they see.
@@ -421,6 +418,7 @@ class SoundListExperiment(Experiment):
             "config": self.config,
             "info": info,
             "sound_questions": sound_questions,
+            "overall_answered": self._answers(request.user, key, "overall").exists(),
             "sound_question": self.sound_question,
             "sound_question_template": self.sound_question_template,
             "sound_container": self.sound_container,

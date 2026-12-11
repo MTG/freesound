@@ -345,27 +345,20 @@ const readAnswered = () => readFromTab(ANSWERED_KEY) || [];
 
 // A question is known by its experiment, its list (e.g. a search) and its sound.
 // The overall question of a list has no sound.
-const questionId = (box, soundId) => {
+const questionId = box => {
   const shared = document.querySelector(
     `[data-experiment-shared="${box.dataset.experimentId}"]`
   );
   const list = shared ? shared.dataset.experimentList : '';
-  return [box.dataset.experimentId, list, soundId || ''].join('|');
+  const soundId = collectNamedInputs(box).sound_id || '';
+  return [box.dataset.experimentId, list, soundId].join('|');
 };
 
-const boxQuestionId = box => questionId(box, collectNamedInputs(box).sound_id);
-
 const rememberAnswered = box =>
-  writeToTab(ANSWERED_KEY, [...readAnswered(), boxQuestionId(box)]);
+  writeToTab(ANSWERED_KEY, [...readAnswered(), questionId(box)]);
 
-// Answering the overall question closes all the questions of its list.
 const removeIfAnswered = box => {
-  const answered = readAnswered();
-  if (
-    !answered.includes(boxQuestionId(box)) &&
-    !answered.includes(questionId(box))
-  )
-    return false;
+  if (!readAnswered().includes(questionId(box))) return false;
   box.remove();
   return true;
 };

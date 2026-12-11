@@ -367,7 +367,8 @@ class SoundListExperiment(Experiment):
 
     def save_page_events(self, user, data, country_iso_code=""):
         """Saves when the page was hidden and seen again, only if the user answered something in it.
-        The last ones sent replace the ones saved before."""
+        The last ones sent replace the ones saved before.
+        If the page is loaded again, the earlier loads are kept separately."""
         if self.page_view_field is None:
             return False
         answers = UserFeedback.objects.filter(
@@ -382,9 +383,17 @@ class SoundListExperiment(Experiment):
             "played_sounds": data["played_sounds"],
             "seconds_in_page": data["seconds_in_page"],
         }
-        updated = answers.filter(data__kind="page").update(data=page_data)
-        if not updated:
+        page = answers.filter(data__kind="page").first()
+        if page is None:
             self.save_response(user, page_data, country_iso_code=country_iso_code)
+            return True
+        earlier_loads = page.data.pop("earlier_loads", [])
+        if (data["seconds_in_page"] or 0) < (page.data.get("seconds_in_page") or 0):
+            earlier_loads.append(page.data)
+        if earlier_loads:
+            page_data["earlier_loads"] = earlier_loads
+        page.data = page_data
+        page.save(update_fields=["data"])
         return True
 
     def _answers(self, user, key, kind):

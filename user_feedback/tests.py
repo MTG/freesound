@@ -611,6 +611,11 @@ class CategoryFilterFeedbackTest(TestCase):
         self._send_page_events()
         self._send_page_events(hide_show_seconds="20.4,35,60,90,120.7")
         self.assertEqual(self._page_rows().get().data["hide_show_seconds"], [20.4, 35, 60, 90, 120.7])
+        # Check a copy of the page loaded again keeps the data of the first load
+        self._send_page_events(hide_show_seconds="5", seconds_in_page=5)
+        self.assertEqual(
+            self._page_rows().get().data["earlier_loads"][0]["hide_show_seconds"], [20.4, 35, 60, 90, 120.7]
+        )
         # Check they are not saved for another page
         self._send_page_events(page_view_id="otherpage")
         self.assertEqual(self._page_rows().count(), 1)

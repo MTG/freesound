@@ -3,7 +3,8 @@ from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonRespons
 from django.views.decorators.http import require_POST
 
 from user_feedback.experiments import get_experiment
-from user_feedback.experiments.base import PageEventsForm
+from user_feedback.experiments.base import PageEventsForm, ShownForm
+from user_feedback.models import FeedbackShown
 from utils.geoip import get_country_iso_code
 from utils.logging_filters import get_client_ip
 
@@ -63,4 +64,20 @@ def page_events(request):
         return HttpResponse(status=400)
     country_iso_code = get_country_iso_code(get_client_ip(request))
     experiment.save_page_events(request.user, form.cleaned_data, country_iso_code=country_iso_code)
+    return HttpResponse(status=204)
+
+
+@login_required
+@require_POST
+def shown(request):
+    """Save that a question of an experiment was shown, answered or not (see ShownForm)."""
+    experiment = get_experiment(request.POST.get("experiment_id", ""))
+    if experiment is None:
+        raise Http404("Unknown experiment")
+    form = ShownForm(request.POST)
+    if not form.is_valid():
+        return HttpResponse(status=400)
+    # Only the fields that apply to this question
+    data = {field: value for field, value in form.cleaned_data.items() if value not in ("", None)}
+    FeedbackShown.objects.create(experiment_id=experiment.experiment_id, user=request.user, data=data)
     return HttpResponse(status=204)

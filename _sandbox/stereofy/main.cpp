@@ -5,6 +5,7 @@
 #include <cctype> // for toupper
 #include <string>
 #include <iostream>
+#include <iomanip>
 #include <fstream>
 #include <vector>
 #include <algorithm>
@@ -99,7 +100,7 @@ int main(int argc, char* argv[])
 	{
 		std::cout << "#channels " << sfinfoIn.channels << std::endl;
 		std::cout << "#samplerate " << sfinfoIn.samplerate << std::endl;
-		std::cout << "#duration " << double(sfinfoIn.frames)/double(sfinfoIn.samplerate) << std::endl;
+		std::cout << "#duration " << std::fixed << std::setprecision(3) << double(sfinfoIn.frames)/double(sfinfoIn.samplerate) << std::endl;
         	bitdepth = get_bitwidth(sfinfoIn.format);
         	if (bitdepth != 0)
             		std::cout << "#bitdepth " << get_bitwidth(sfinfoIn.format) << std::endl;

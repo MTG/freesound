@@ -1607,7 +1607,7 @@ class Sound(models.Model):
             consolidated_analysis_object.last_analyzer_finished = timezone.now()
             consolidated_analysis_object.save()
             # ...mark sound as index dirty so it eventually gets reindexed with new analysis data
-            self.mark_index_dirty(commit=True)
+            Sound.objects.filter(pk=self.pk).update(is_index_dirty=True)
             # ... and invalidate template caches in case anything shown in the sound pages depends on analysis data (like automatic category)
             self.invalidate_template_caches()
 
@@ -1641,7 +1641,7 @@ class Sound(models.Model):
             if loaded:
                 n_loaded += 1
         if n_loaded:
-            self.mark_index_dirty(commit=True)
+            Sound.objects.filter(pk=self.pk).update(is_index_dirty=True)
         return n_loaded
 
     def load_similarity_vector(self, similarity_space_name, force=False, no_db_operations=False):

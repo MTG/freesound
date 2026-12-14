@@ -12,7 +12,7 @@ from sounds.models import Download, SoundAnalysis
 from user_feedback.experiments.base import Experiment
 from user_feedback.experiments.category_filter_feedback import CategoryFilterFeedback
 from user_feedback.experiments.category_validation import CategoryValidation
-from user_feedback.models import FeedbackExperiment, FeedbackOptOut, UserFeedback
+from user_feedback.models import FeedbackExperiment, FeedbackOptOut, FeedbackShown, UserFeedback
 from utils.search.search_query_processor import SearchQueryProcessor
 from utils.test_helpers import create_user_and_sounds
 
@@ -121,10 +121,23 @@ class SubmitViewTest(TestCase):
                 "sound_id": self.sound.id,
                 "selected_category": "",
                 "text": "",
+                "played_sounds": [],
+                "seconds_in_page": None,
+                "referrer": "",
                 "sound_category": "fx-o",
                 "sound_category_source": "u",
             },
         )
+
+    def test_plays_and_time_are_saved(self):
+        self._submit(answer="yes", played_sounds=f"{self.sound.id}:9.1:2:20.5", seconds_in_page="31.4")
+        data = self._rows().get().data
+        self.assertEqual(data["played_sounds"], [[self.sound.id, 9.1, 2, 20.5]])
+        self.assertEqual(data["seconds_in_page"], 31.4)
+
+    def test_referrer_is_saved(self):
+        self._submit(answer="yes", referrer="https://freesound.org/search/?q=rain")
+        self.assertEqual(self._rows().get().data["referrer"], "https://freesound.org/search/?q=rain")
 
     def test_yes_ajax_returns_json(self):
         response = self._submit(ajax=True, answer="yes")
@@ -449,6 +462,7 @@ class CategoryFilterFeedbackTest(TestCase):
             position=3,
             played_sounds=f"{sound.id}:12:3:20.5",
             seconds_in_page="30",
+            referrer="https://freesound.org/search/?q=piano",
         )
         self.assertEqual(response.status_code, 200)
         data = self._rows().get().data
@@ -458,6 +472,7 @@ class CategoryFilterFeedbackTest(TestCase):
         self.assertEqual(data["position"], 3)
         self.assertEqual(data["played_sounds"], [[sound.id, 12, 3, 20.5]])
         self.assertEqual(data["seconds_in_page"], 30)
+        self.assertEqual(data["referrer"], "https://freesound.org/search/?q=piano")
         # Check "overall" fields are not saved
         self.assertNotIn("rating", data)
 
@@ -485,6 +500,7 @@ class CategoryFilterFeedbackTest(TestCase):
         # Check all the results of the page get the question, placed after them in the results
         self.assertEqual(self._question_sound_ids(html), [sound.id for sound in self.sounds])
         self.assertIn('data-experiment-place-in="[data-score]"', html)
+        self.assertIn('data-experiment-list="Music::piano"', html)
         self.assertIn("Is this the kind of sound you were looking for?", html)
         # Check the question has the sound and its position
         self.assertIn(f'name="sound_id" value="{self.sounds[0].id}"', html)
@@ -528,9 +544,11 @@ class CategoryFilterFeedbackTest(TestCase):
         self.assertIn("Music</a> category?", html)
         self.assertIn("data-experiment-optout", html)
         self.assertIn("Evaluating Category Filters in Freesound Search", html)
-        # Check the toast and the questions are not shown again after rating this search
+        # Check the toast is not shown again after rating this search, but the sound questions are
         self._submit(kind="overall", rating="4")
-        self.assertEqual(self._render(), "")
+        html = self._render()
+        self.assertNotIn("data-experiment-toast", html)
+        self.assertEqual(len(self._question_sound_ids(html)), len(self.sounds))
         # Check the toast is shown again for another search in the same category
         self.assertIn("data-experiment-toast", self._render(q="guitar"))
 
@@ -595,6 +613,11 @@ class CategoryFilterFeedbackTest(TestCase):
         self._send_page_events()
         self._send_page_events(hide_show_seconds="20.4,35,60,90,120.7")
         self.assertEqual(self._page_rows().get().data["hide_show_seconds"], [20.4, 35, 60, 90, 120.7])
+        # Check a copy of the page loaded again keeps the data of the first load
+        self._send_page_events(hide_show_seconds="5", seconds_in_page=5)
+        self.assertEqual(
+            self._page_rows().get().data["earlier_loads"][0]["hide_show_seconds"], [20.4, 35, 60, 90, 120.7]
+        )
         # Check they are not saved for another page
         self._send_page_events(page_view_id="otherpage")
         self.assertEqual(self._page_rows().count(), 1)
@@ -604,6 +627,30 @@ class CategoryFilterFeedbackTest(TestCase):
         for wrong in ["20,hide", "-3", "20,10", "nan"]:
             self.assertEqual(self._send_page_events(hide_show_seconds=wrong).status_code, 400)
         self.assertEqual(self._page_rows().count(), 0)
+
+
+class ShownViewTest(TestCase):
+    def test_shown_question_is_saved(self):
+        user = User.objects.create_user("listener")
+        self.client.force_login(user)
+        url = reverse("user-feedback-shown")
+        data = {"experiment_id": "category_filter_feedback", "list": "Music::piano", "sound_id": 7}
+        self.assertEqual(self.client.post(url, data).status_code, 204)
+        shown = FeedbackShown.objects.get()
+        self.assertEqual(shown.user, user)
+        self.assertEqual(shown.data["sound_id"], 7)
+        # Check it is not an answer
+        self.assertEqual(UserFeedback.objects.count(), 0)
+        # Check wrong data and unknown experiments are not saved
+        self.assertEqual(self.client.post(url, {**data, "sound_id": "x"}).status_code, 400)
+        self.assertEqual(self.client.post(url, {**data, "experiment_id": "nope"}).status_code, 404)
+        self.assertEqual(FeedbackShown.objects.count(), 1)
+
+    def test_shown_category_validation_keeps_the_category(self):
+        self.client.force_login(User.objects.create_user("listener"))
+        data = {"experiment_id": "category_validation", "sound_category": "m-sp", "sound_category_source": "a"}
+        self.client.post(reverse("user-feedback-shown"), data)
+        self.assertEqual(FeedbackShown.objects.get().data, {"sound_category": "m-sp", "sound_category_source": "a"})
 
 
 class FeedbackExperimentTest(TestCase):
@@ -623,9 +670,12 @@ class FeedbackExperimentTest(TestCase):
         experiment = FeedbackExperiment.objects.get(experiment_id="category_validation")
         self.client.force_login(user)
         url = reverse("admin:user_feedback_feedbackexperiment_actions", args=[experiment.id, "download_feedback"])
+        FeedbackShown.objects.create(experiment_id="category_validation", data={"sound_id": 1})
+        FeedbackShown.objects.create(experiment_id="category_filter_feedback", data={"sound_id": 2})
         # Check the file has only the feedback of this experiment
-        rows = self.client.post(url).json()["answers"]
-        self.assertEqual([row["data"] for row in rows], [{"answer": "yes"}])
+        file = self.client.post(url).json()
+        self.assertEqual([row["data"] for row in file["answers"]], [{"answer": "yes"}])
+        self.assertEqual([row["data"] for row in file["shown"]], [{"sound_id": 1}])
 
     def test_download_feedback_has_the_downloads_of_who_answered(self):
         admin_user = User.objects.create_superuser("admin", email="admin@freesound.org", password="testpass")

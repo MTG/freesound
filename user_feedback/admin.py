@@ -9,7 +9,7 @@ from django_object_actions import DjangoObjectActions, action
 
 from sounds.models import Download
 
-from .models import FeedbackExperiment, FeedbackOptOut, UserFeedback
+from .models import FeedbackExperiment, FeedbackOptOut, FeedbackShown, UserFeedback
 
 # Margin after the end of a search to include its downloads
 DOWNLOADS_MARGIN = timedelta(hours=1)
@@ -63,6 +63,21 @@ class UserFeedbackAdmin(admin.ModelAdmin):
         return False
 
 
+@admin.register(FeedbackShown)
+class FeedbackShownAdmin(admin.ModelAdmin):
+    raw_id_fields = ("user",)
+    list_display = ("experiment_id", "user", "created")
+    list_filter = ("experiment_id", "created")
+    search_fields = ("=user__username",)
+    readonly_fields = ("experiment_id", "user", "data", "created")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(FeedbackOptOut)
 class FeedbackOptOutAdmin(admin.ModelAdmin):
     raw_id_fields = ("user",)
@@ -90,18 +105,31 @@ class FeedbackExperimentAdmin(DjangoObjectActions, admin.ModelAdmin):
         if not form.is_valid():
             messages.error(request, "Invalid dates, please check them.")
             return redirect("admin:user_feedback_feedbackexperiment_change", obj.pk)
-        feedback = UserFeedback.objects.filter(experiment_id=obj.experiment_id)
+        date_from, date_to = form.cleaned_data["date_from"], form.cleaned_data["date_to"]
+
+        def between_dates(model):
+            rows = model.objects.filter(experiment_id=obj.experiment_id)
+            if date_from:
+                rows = rows.filter(created__date__gte=date_from)
+            if date_to:
+                rows = rows.filter(created__date__lte=date_to)
+            return rows
+
+        feedback = between_dates(UserFeedback)
+        shown = between_dates(FeedbackShown)
         filename = obj.experiment_id
-        if form.cleaned_data["date_from"]:
-            feedback = feedback.filter(created__date__gte=form.cleaned_data["date_from"])
-            filename += f"_from_{form.cleaned_data['date_from']}"
-        if form.cleaned_data["date_to"]:
-            feedback = feedback.filter(created__date__lte=form.cleaned_data["date_to"])
-            filename += f"_to_{form.cleaned_data['date_to']}"
+        if date_from:
+            filename += f"_from_{date_from}"
+        if date_to:
+            filename += f"_to_{date_to}"
         # One item per UserFeedback, with all its fields
         fields = ("id", "experiment_id", "user_id", "country_iso_code", "data", "created")
         rows = list(feedback.order_by("created").values(*fields))
-        data = {"answers": rows, "downloads": get_downloads_around_searches(rows)}
+        data = {
+            "answers": rows,
+            "downloads": get_downloads_around_searches(rows),
+            "shown": list(shown.order_by("created").values("id", "user_id", "data", "created")),
+        }
         response = JsonResponse(data, json_dumps_params={"indent": 2})
         response["Content-Disposition"] = f'attachment; filename="{filename}.json"'
         return response

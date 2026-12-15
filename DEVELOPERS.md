@@ -424,6 +424,14 @@ Simple metrics can be imported and updated directly at the call site, for exampl
 Use a helper function when callers share behavior, such as updating several metrics or using a consistent
 set of labels.
 
+Wrap a Requests call and its response read in `count_http_timeouts("rss")` from
+`utils.prometheus_metrics`, using the operation's service label. Set the timeout on the
+client. The context manager counts both Requests timeout exceptions and body-read timeouts
+wrapped in a connection error, then re-raises for the caller's error handling.
+A Celery or Redis handler that catches its own timeout can call `record_timeout()` directly.
+Record each failure once. Both paths update the latest-run tally inside a `LoggingBaseCommand`
+and the application counter elsewhere.
+
 When measuring a Histogram, use consistent bucket sizes across Freesound. See for example  
 `SERVICE_DURATION_BUCKETS_SECONDS` from `utils.prometheus_metrics` which is used to record
 query times from Freesound to any external service (solr, redis, database).

@@ -18,36 +18,33 @@
 #     See AUTHORS file.
 #
 
-from future import standard_library
-standard_library.install_aliases()
-from builtins import str
-from builtins import object
+import requests
 from django.conf import settings
-import json
-import urllib.request
 
-_BASE_URL = 'http://%s:%i/' % (settings.TAGRECOMMENDATION_ADDRESS, settings.TAGRECOMMENDATION_PORT)
-_URL_RECOMMEND_TAGS = 'recommend_tags/'
+from utils.prometheus_metrics import count_http_timeouts
+
+_BASE_URL = "http://%s:%i/" % (settings.TAGRECOMMENDATION_ADDRESS, settings.TAGRECOMMENDATION_PORT)
+_URL_RECOMMEND_TAGS = "recommend_tags/"
 
 
-def _get_url_as_json(url):
-    f = urllib.request.urlopen(url.replace(" ","%20"), timeout=settings.TAGRECOMMENDATION_TIMEOUT)  # noqa: S310
-    resp = f.read()
-    return json.loads(resp)
+def _get_url_as_json(url, params):
+    with count_http_timeouts("tagrecommendation"):
+        with requests.get(url, params=params, timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS) as response:
+            response.raise_for_status()
+            return response.json()
 
 
 def _result_or_exception(result):
-    if not result['error']:
-        return result['result']
+    if not result["error"]:
+        return result["result"]
     else:
-        raise Exception(result['result'])
+        raise Exception(result["result"])
 
 
 class TagRecommendation(object):
-
     @classmethod
     def recommend_tags(cls, input_tags, max_number_of_tags=None):
-        url = _BASE_URL + _URL_RECOMMEND_TAGS + '?' + 'input_tags=' + ",".join(input_tags)
+        params = {"input_tags": ",".join(input_tags)}
         if max_number_of_tags:
-            url += '&max_number_of_tags=' + str(max_number_of_tags)
-        return _result_or_exception(_get_url_as_json(url))
+            params["max_number_of_tags"] = max_number_of_tags
+        return _result_or_exception(_get_url_as_json(_BASE_URL + _URL_RECOMMEND_TAGS, params))

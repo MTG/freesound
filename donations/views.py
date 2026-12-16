@@ -16,6 +16,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import ListView
 
 from utils.mail import send_mail_template
+from utils.prometheus_metrics import count_http_timeouts
 
 from .forms import DonateForm
 from .models import Donation, DonationCampaign
@@ -143,7 +144,10 @@ def donation_complete_paypal(request):
         params.update({"cmd": "_notify-validate"})
 
         try:
-            req = requests.post(settings.PAYPAL_VALIDATION_URL, data=params, timeout=10)
+            with count_http_timeouts("paypal"):
+                req = requests.post(
+                    settings.PAYPAL_VALIDATION_URL, data=params, timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS
+                )
         except requests.exceptions.Timeout:
             web_logger.info("Can't verify donations information with paypal")
             return HttpResponse("FAIL")

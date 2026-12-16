@@ -9,7 +9,7 @@ from prometheus_client import CollectorRegistry, generate_latest
 import utils.management_commands as management_commands
 import utils.prometheus_metrics as prometheus_metrics
 from utils.management_commands import LoggingBaseCommand
-from utils.prometheus_metrics import make_command_registry, push_to_gateway_safe
+from utils.prometheus_metrics import make_command_registry, push_to_gateway_safe, record_timeout
 
 
 class MetricsEndpointTest:
@@ -31,6 +31,7 @@ class MetricsEndpointTest:
 
         assert response.status_code == 200
         assert b"python_info" in response.content
+        assert b'freesound_service_timeouts_total{service="zendesk"} 0.0' in response.content
 
     def test_metrics_endpoint_requires_get(self, client, settings):
         # only supports GET
@@ -89,12 +90,31 @@ class FailingCommand(LoggingBaseCommand):
         raise CommandError("nope")
 
 
+class TimedOutCommand(LoggingBaseCommand):
+    def handle(self, *args, **options):
+        record_timeout("mapbox")
+        record_timeout("mapbox")
+        raise CommandError("timed out")
+
+
 class SystemExitCommand(LoggingBaseCommand):
     def handle(self, *args, **options):
         raise SystemExit(0)
 
 
 class LoggingBaseCommandMetricsTest:
+    def test_timeout_tally_is_reported_on_failure_and_reset_for_next_run(self, monkeypatch):
+        pushed = Mock()
+        monkeypatch.setattr(management_commands, "push_to_gateway_safe", pushed)
+        with pytest.raises(CommandError):
+            call_command(TimedOutCommand())
+        metrics = generate_latest(pushed.call_args.kwargs["registry"])
+        assert b'freesound_management_command_last_timeouts{service="mapbox"} 2.0' in metrics
+
+        call_command(SuccessfulCommand())
+        metrics = generate_latest(pushed.call_args.kwargs["registry"])
+        assert b'service="mapbox"' not in metrics
+
     def test_successful_command_pushes_success_and_duration(self, monkeypatch):
         mocked_push_to_gateway_safe = Mock()
         monkeypatch.setattr(management_commands, "push_to_gateway_safe", mocked_push_to_gateway_safe)

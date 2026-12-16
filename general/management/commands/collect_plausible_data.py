@@ -27,13 +27,13 @@ import requests
 from django.conf import settings
 
 from utils.management_commands import LoggingBaseCommand
+from utils.prometheus_metrics import count_http_timeouts
 
 commands_logger = logging.getLogger("commands")
 console_logger = logging.getLogger("console")
 
 
 PLAUSIBLE_VISIST_PER_DAY_URL_TEMPLATE = "https://analytics.freesound.org/api/v1/stats/timeseries?site_id=freesound.org&metrics=visitors,pageviews,views_per_visit,bounce_rate,visit_duration&period=custom&date={start_date},{end_date}"
-REQUESTS_TIMEOUT = 30
 
 
 class Command(LoggingBaseCommand):
@@ -89,7 +89,12 @@ class Command(LoggingBaseCommand):
         if start_date > end_date:
             raise Exception("Start date is after end date")
         url = PLAUSIBLE_VISIST_PER_DAY_URL_TEMPLATE.format(start_date=start_date, end_date=end_date)
-        r = requests.get(url, headers={"Authorization": "Bearer {}".format(plausible_api_id)}, timeout=REQUESTS_TIMEOUT)
+        with count_http_timeouts("plausible"):
+            r = requests.get(
+                url,
+                headers={"Authorization": f"Bearer {plausible_api_id}"},
+                timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS,
+            )
 
         try:
             response = r.json()

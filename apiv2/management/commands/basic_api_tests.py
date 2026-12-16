@@ -18,14 +18,10 @@
 #     See AUTHORS file.
 #
 
-try:
-    import requests
-except:
-    # Ignore requests and let the command fail if requests not installed. This tests will eventually be moved
-    # into unit tests using the standard django framework.
-    pass
 import json
 
+import requests
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.contrib.sites.models import Site
 from django.core.management.base import BaseCommand
@@ -46,18 +42,15 @@ def api_request(full_url, type="GET", post_data=None, auth="token", token=None):
             value = "=".join(param.split("=")[1:])
             params[name] = value
 
-    if post_data:
-        data = json.dumps(post_data)
-
-    if auth == "token":
-        headers = {"Authorization": f"Token {token}"}
-
-    if type == "GET":
-        r = requests.get(url, params=params, headers=headers, timeout=10)
-    elif type == "POST":
-        r = requests.post(url, params=params, data=data, headers=headers, timeout=10)
-
-    return r
+    headers = {"Authorization": f"Token {token}"} if auth == "token" else {}
+    return requests.request(
+        type,
+        url,
+        params=params,
+        headers=headers,
+        data=json.dumps(post_data) if type == "POST" and post_data else None,
+        timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS,
+    )
 
 
 class Command(BaseCommand):

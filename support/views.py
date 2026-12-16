@@ -26,7 +26,8 @@ from django.contrib.auth.models import User
 from django.contrib.sites.models import Site
 from django.shortcuts import render
 from django.urls import reverse
-from requests.exceptions import HTTPError
+from requests import Session
+from requests.exceptions import RequestException
 from zenpy import Zenpy
 from zenpy.lib import api_objects as zendesk_api
 from zenpy.lib.exception import APIException as ZendeskAPIException
@@ -34,7 +35,9 @@ from zenpy.lib.exception import ZenpyException
 
 from comments.models import Comment
 from support.forms import ContactForm
+from utils.http_timeouts import TimeoutAdapter
 from utils.mail import send_mail_template_to_support
+from utils.prometheus_metrics import count_http_timeouts
 
 web_logger = logging.getLogger("web")
 
@@ -102,11 +105,17 @@ def create_zendesk_ticket(request_email, subject, message, user=None):
 
 def send_to_zendesk(request_email, subject, message, user=None):
     ticket = create_zendesk_ticket(request_email, subject, message, user)
-    zenpy = Zenpy(email=settings.ZENDESK_EMAIL, token=settings.ZENDESK_TOKEN, subdomain="freesound")
     try:
-        zenpy.tickets.create(ticket)
-    except (ZendeskAPIException, HTTPError, ZenpyException) as e:
+        with Session() as session, count_http_timeouts("zendesk"):
+            session.mount("https://", TimeoutAdapter(settings.EXTERNAL_HTTP_TIMEOUT_SECONDS))
+            zenpy = Zenpy(
+                email=settings.ZENDESK_EMAIL, token=settings.ZENDESK_TOKEN, subdomain="freesound", session=session
+            )
+            zenpy.tickets.create(ticket)
+    except (ZendeskAPIException, RequestException, ZenpyException) as e:
         web_logger.info(f"Error creating Zendesk ticket: {str(e)}")
+        return False
+    return True
 
 
 def send_email_to_support(request_email, subject, message, user=None):
@@ -138,10 +147,14 @@ def contact(request):
             subject = form.cleaned_data["subject"]
             message = form.cleaned_data["message"]
             if getattr(settings, "USE_ZENDESK_FOR_SUPPORT_REQUESTS", False):
-                send_to_zendesk(form.cleaned_data["your_email"], subject, message)
+                request_sent = send_to_zendesk(form.cleaned_data["your_email"], subject, message)
+                if not request_sent:
+                    form.add_error(
+                        None, "We couldn't confirm that your support request was received. Please try again later."
+                    )
             else:
                 send_email_to_support(form.cleaned_data["your_email"], subject, message)
-            request_sent = True
+                request_sent = True
     else:
         if user:
             form = ContactForm(initial={"your_email": user.profile.get_email_for_delivery()})

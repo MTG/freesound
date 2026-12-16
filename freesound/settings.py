@@ -130,14 +130,17 @@ CACHES = {
     "api_monitoring": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
         "LOCATION": f"redis://{REDIS_HOST}:{REDIS_PORT}/{API_MONITORING_REDIS_STORE_ID}",
+        "OPTIONS": {"socket_connect_timeout": 3, "socket_timeout": 3},
     },
     "clustering": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
         "LOCATION": f"redis://{REDIS_HOST}:{REDIS_PORT}/{CLUSTERING_CACHE_REDIS_STORE_ID}",
+        "OPTIONS": {"socket_connect_timeout": 3, "socket_timeout": 3},
     },
     "abuse": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
         "LOCATION": f"redis://{REDIS_HOST}:{REDIS_PORT}/{ABUSE_REDIS_STORE_ID}",
+        "OPTIONS": {"socket_connect_timeout": 3, "socket_timeout": 3},
     },
 }
 
@@ -190,6 +193,18 @@ PROMETHEUS_METRICS_TOKEN = ""
 # Management commands push stats to a pushgateway if this value is set
 PROMETHEUS_PUSHGATEWAY_URL = ""
 PROMETHEUS_PUSHGATEWAY_TIMEOUT_SECONDS = 5
+
+# Default socket timeout for external HTTP calls, including management commands.
+# Override at a call site only when the operation needs a different budget.
+EXTERNAL_HTTP_TIMEOUT_SECONDS = 3
+
+# Socket timeouts for Celery's Redis result backend
+CELERY_REDIS_SOCKET_CONNECT_TIMEOUT = 3
+CELERY_REDIS_SOCKET_TIMEOUT = 3
+CELERY_REDIS_RETRY_ON_TIMEOUT = False
+CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {
+    "retry_policy": {"max_retries": 1, "interval_start": 0},
+}
 
 MESSAGE_STORAGE = "django.contrib.messages.storage.cookie.CookieStorage"
 
@@ -706,14 +721,12 @@ AI_OPT_OUT_SPEECH_TAXONOMY_CODES = ["sp-s"]  # Solo-speech
 TAGRECOMMENDATION_ADDRESS = "tagrecommendation"
 TAGRECOMMENDATION_PORT = 5000
 TAGRECOMMENDATION_CACHE_TIME = 60 * 60 * 24 * 7
-TAGRECOMMENDATION_TIMEOUT = 10
 
 # -------------------------------------------------------------------------------
 # Text encoder client settings
 TEXTENCODER_ADDRESS = "textencoder"
 TEXTENCODER_PORT = 5001
 TEXTENCODER_CACHE_TIME = 60 * 60 * 24 * 7
-TEXTENCODER_TIMEOUT = 10
 
 # -------------------------------------------------------------------------------
 # Sentry settings
@@ -813,7 +826,7 @@ NUM_TAGS_SHOWN_PER_CLUSTER = 3
 CLUSTERING_NUM_MAX_CLUSTERS = 8
 
 # Timeout for returning clustering results to the user
-CLUSTERING_TASK_TIMEOUT = 30
+CLUSTERING_TASK_TIMEOUT = 10
 
 # -------------------------------------------------------------------------------
 # Rate limiting

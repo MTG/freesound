@@ -3,7 +3,10 @@ from json.decoder import JSONDecodeError
 from urllib.parse import urljoin
 
 import requests
+from django.conf import settings
 from requests.exceptions import RequestException
+
+from utils.prometheus_metrics import count_http_timeouts
 
 logger = logging.getLogger("console")
 
@@ -15,7 +18,8 @@ class SolrAPIError(Exception):
 def get_target_for_collection_alias(base_url, collection_alias):
     url = urljoin(base_url, "api/aliases")
     try:
-        resp = requests.get(url, timeout=10)
+        with count_http_timeouts("solr_admin"):
+            resp = requests.get(url, timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS)
         resp.raise_for_status()
         aliases = resp.json().get("aliases", [])
         if collection_alias in aliases:
@@ -31,7 +35,6 @@ class SolrManagementAPI:
         self.base_url = base_url
         self.collection = collection
         self.logging_verbose = logging_verbose
-        self.request_timeout = 10
 
     def _handle_request_exception(self, e, operation):
         """Handle request exceptions and convert to SolrAPIError"""
@@ -40,7 +43,8 @@ class SolrManagementAPI:
     def get_collection_schema(self):
         url = urljoin(self.base_url, f"/api/collections/{self.collection}/schema")
         try:
-            res = requests.get(url, timeout=self.request_timeout)
+            with count_http_timeouts("solr_admin"):
+                res = requests.get(url, timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS)
             res.raise_for_status()
             return res.json()
         except (RequestException, JSONDecodeError) as e:
@@ -60,7 +64,8 @@ class SolrManagementAPI:
 
     def _make_post(self, url, data):
         try:
-            resp = requests.post(url, json=data, timeout=self.request_timeout)
+            with count_http_timeouts("solr_admin"):
+                resp = requests.post(url, json=data, timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS)
             resp.raise_for_status()
             return resp.json()
         except (RequestException, JSONDecodeError) as e:
@@ -208,7 +213,8 @@ class SolrManagementAPI:
             logger.info(f"Checking if collection {self.collection} exists")
         url = urljoin(self.base_url, "api/collections")
         try:
-            resp = requests.get(url, timeout=self.request_timeout)
+            with count_http_timeouts("solr_admin"):
+                resp = requests.get(url, timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS)
             resp.raise_for_status()
             collections = resp.json().get("collections", [])
             return self.collection in collections
@@ -274,7 +280,8 @@ class SolrManagementAPI:
         """Delete a Solr collection."""
         url = urljoin(self.base_url, f"api/collections/{self.collection}")
         try:
-            resp = requests.delete(url, timeout=self.request_timeout)
+            with count_http_timeouts("solr_admin"):
+                resp = requests.delete(url, timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS)
             resp.raise_for_status()
             if self.logging_verbose >= 1:
                 logger.info(f"Deleted collection {self.collection}")

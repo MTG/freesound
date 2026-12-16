@@ -25,9 +25,12 @@ import celery
 from django.conf import settings
 from django.core.cache import caches
 from django.urls import reverse
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import TimeoutError as RedisTimeout
 
 import sounds
 from clustering.tasks import cluster_sounds
+from utils.prometheus_metrics import record_timeout
 from utils.search.search_sounds import (
     get_sound_ids_from_search_engine_query,
     get_sound_similarity_vectors_from_search_engine_query,
@@ -59,20 +62,25 @@ def get_clusters_for_query(sqp, compute_if_not_in_cache=True):
             # view will be loaded asynchronously from the search page, and the clustering task should only take a few seconds.
             # If for some reason the clustering task takes longer and a timeout error is raised, that is fine as we'll simply
             # not show the clustering section.
-            async_task_result = cluster_sounds.apply_async(
-                kwargs={
-                    "cache_key": cache_key,
-                    "sound_ids": sound_ids,
-                    "similarity_vectors_map": similarity_vectors_map,
-                }
-            )
+            # Celery subscribes to the Redis result channel during submission.
             try:
-                results = async_task_result.get(
-                    timeout=settings.CLUSTERING_TASK_TIMEOUT
-                )  # Will raise exception if task takes too long
-            except celery.exceptions.TimeoutError:
-                # Cancel the task so it stops running (or it never starts)
-                async_task_result.revoke(terminate=True)
+                async_task_result = cluster_sounds.apply_async(
+                    kwargs={
+                        "cache_key": cache_key,
+                        "sound_ids": sound_ids,
+                        "similarity_vectors_map": similarity_vectors_map,
+                    }
+                )
+                try:
+                    results = async_task_result.get(timeout=settings.CLUSTERING_TASK_TIMEOUT)
+                except celery.exceptions.TimeoutError:
+                    record_timeout("clustering")
+                    async_task_result.revoke(terminate=True)
+                    return {"clusters": None}
+            except RedisTimeout:
+                record_timeout("redis")
+                return {"clusters": None}
+            except RedisConnectionError:
                 return {"clusters": None}
             if results["clusters"] is not None:
                 # Generate cluster summaries (cluster names and sound examples)

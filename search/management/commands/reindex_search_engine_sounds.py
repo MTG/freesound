@@ -23,20 +23,19 @@ import json
 import logging
 import os
 
-from django.core.management.base import BaseCommand
-
 from search import solrapi
 from search.management.commands.post_dirty_sounds_to_search_engine import (
     send_sounds_to_search_engine,
     update_similarity_vectors_in_search_engine,
 )
 from sounds.models import Sound
+from utils.management_commands import LoggingBaseCommand
 from utils.search import get_search_engine
 
 console_logger = logging.getLogger("console")
 
 
-class Command(BaseCommand):
+class Command(LoggingBaseCommand):
     help = (
         "Take all sounds moderated and processed as OK and index them in the search engine. If there are remaining "
         "sounds in the search engine which are not in the DB, delete them as well."

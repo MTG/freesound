@@ -38,6 +38,7 @@ from freesound.celery import get_queues_task_counts
 from monitor import donations_stats
 from sounds.models import Sound, SoundAnalysis, SoundSimilarityVector
 from tickets import TICKET_STATUS_CLOSED
+from utils.prometheus_metrics import count_http_timeouts
 from utils.search import SearchEngineException, get_search_engine
 
 MONITOR_HOME_VIEWS = PrometheusCounter(
@@ -242,14 +243,16 @@ def queries_stats_ajax(request):
             "filter": f"streams:{settings.GRAYLOG_SEARCH_STREAM_ID}",
             "field": "query",
         }
-        req = requests.get(
-            settings.GRAYLOG_DOMAIN + "/api/search/universal/relative/terms", auth=auth, params=params, timeout=10
-        )
+        with count_http_timeouts("graylog"):
+            req = requests.get(
+                settings.GRAYLOG_DOMAIN + "/api/search/universal/relative/terms",
+                auth=auth,
+                params=params,
+                timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS,
+            )
         req.raise_for_status()
         return JsonResponse(req.json())
-    except requests.HTTPError:
-        return HttpResponse(status=500)
-    except ValueError:
+    except (requests.RequestException, ValueError):
         return HttpResponse(status=500)
 
 

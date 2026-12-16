@@ -25,6 +25,9 @@ from django.urls import reverse
 from django.utils.encoding import smart_str
 from mapbox import Geocoder
 
+from utils.http_timeouts import TimeoutAdapter
+from utils.prometheus_metrics import count_http_timeouts
+
 web_logger = logging.getLogger("web")
 
 
@@ -55,7 +58,9 @@ class GeoTag(models.Model):
         if settings.MAPBOX_ACCESS_TOKEN and (self.information is None or self.should_update_information):
             perm_geocoder = Geocoder(name="mapbox.places-permanent", access_token=settings.MAPBOX_ACCESS_TOKEN)
             try:
-                response = perm_geocoder.reverse(lon=self.lon, lat=self.lat)
+                with perm_geocoder.session, count_http_timeouts("mapbox"):
+                    perm_geocoder.session.mount("https://", TimeoutAdapter(settings.EXTERNAL_HTTP_TIMEOUT_SECONDS))
+                    response = perm_geocoder.reverse(lon=self.lon, lat=self.lat)
                 self.information = response.json()
                 self.should_update_information = False
                 self.save()

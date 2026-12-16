@@ -20,11 +20,45 @@
 
 from urllib.error import HTTPError, URLError
 
-from akismet import Akismet, AkismetError, APIKeyError, ConfigurationError
+import requests
+from akismet import Akismet, AkismetError, ConfigurationError
 from django.conf import settings
 from django.contrib.sites.models import Site
 
 from general.models import AkismetSpam
+from utils.prometheus_metrics import count_http_timeouts
+
+
+class TimedAkismet(Akismet):
+    """Akismet 1.0.1 doesn't let us set a timeout, so override it."""
+
+    @classmethod
+    def verify_key(cls, key, blog_url):
+        if not blog_url.startswith(("http://", "https://")):
+            raise ConfigurationError("Akismet requires an HTTP or HTTPS blog URL")
+        with count_http_timeouts("akismet"):
+            response = requests.post(
+                cls.VERIFY_KEY_URL,
+                data={"key": key, "blog": blog_url},
+                headers=cls.user_agent_header,
+                timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS,
+            )
+        if response.text == "valid":
+            return True
+        if response.text == "invalid":
+            return False
+        cls._protocol_error("verify_key", response)
+
+    def _api_request(self, endpoint, user_ip, user_agent, **kwargs):
+        data = {"blog": self.blog_url, "user_ip": user_ip, "user_agent": user_agent}
+        data.update({key: value for key, value in kwargs.items() if key in self.OPTIONAL_KEYS})
+        with count_http_timeouts("akismet"):
+            return requests.post(
+                endpoint.format(self.api_key),
+                data=data,
+                headers=self.user_agent_header,
+                timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS,
+            )
 
 
 def is_spam(request, comment):
@@ -43,8 +77,8 @@ def is_spam(request, comment):
         # Akismet check
         domain = f"https://{Site.objects.get_current().domain}"
         try:
-            api = Akismet(key=settings.AKISMET_KEY, blog_url=domain)
-        except (APIKeyError, ConfigurationError):
+            api = TimedAkismet(key=settings.AKISMET_KEY, blog_url=domain)
+        except (AkismetError, requests.RequestException):
             return False
 
         try:
@@ -66,5 +100,5 @@ def is_spam(request, comment):
                 return True
             else:
                 return False
-        except (AkismetError, HTTPError, URLError):  # failed to contact akismet...
+        except (AkismetError, HTTPError, URLError, requests.RequestException):  # failed to contact akismet...
             return False

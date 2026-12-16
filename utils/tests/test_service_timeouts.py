@@ -1,14 +1,17 @@
 from collections import Counter
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 import requests
 from django.test import RequestFactory
+from django.urls import reverse
 from urllib3.exceptions import ReadTimeoutError
 
 from general.management.commands import create_front_page_caches
+from support import views as support_views
 from tagrecommendation import client as tag_client
-from utils import tagrecommendation_utilities
+from utils import spam, tagrecommendation_utilities
 from utils.prometheus_metrics import command_timeouts, count_http_timeouts
 
 
@@ -36,6 +39,32 @@ def test_requests_body_read_timeout_is_counted_and_reraised(timeout_counts):
         with count_http_timeouts("textencoder"):
             list(response.iter_content())
     assert timeout_counts == {"textencoder": 1}
+
+
+def test_akismet_key_timeout_fails_open_and_counts(monkeypatch, settings, timeout_counts):
+    settings.AKISMET_KEY = "test-key"
+    monkeypatch.setattr(spam.Site.objects, "get_current", lambda: SimpleNamespace(domain="example.com"))
+    monkeypatch.setattr(spam.requests, "post", Mock(side_effect=requests.Timeout()))
+    user = SimpleNamespace(is_authenticated=False, profile=SimpleNamespace(is_trustworthy=lambda: False))
+    assert spam.is_spam(SimpleNamespace(user=user, headers={}), "hello") is False
+    assert timeout_counts == {"akismet": 1}
+
+
+@pytest.mark.django_db
+def test_zendesk_timeout_shows_form_error_without_retrying(client, monkeypatch, settings, timeout_counts):
+    settings.USE_ZENDESK_FOR_SUPPORT_REQUESTS = True
+    monkeypatch.setattr("django_recaptcha.fields.ReCaptchaField.validate", Mock())
+    settings.ZENDESK_EMAIL = "test@example.com"
+    settings.ZENDESK_TOKEN = "test-token"  # noqa: S105
+    ticket = support_views.zendesk_api.Ticket(subject="test", description="test")
+    monkeypatch.setattr(support_views, "create_zendesk_ticket", Mock(return_value=ticket))
+    send = Mock(side_effect=requests.Timeout())
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+    response = client.post(reverse("contact"), {"your_email": "test@example.com", "subject": "test", "message": "test"})
+    assert b"confirm that your support request was received" in response.content
+    assert b"Thank you for contacting support" not in response.content
+    assert send.call_count == 1
+    assert timeout_counts == {"zendesk": 1}
 
 
 @pytest.mark.django_db

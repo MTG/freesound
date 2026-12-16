@@ -710,14 +710,12 @@ AI_OPT_OUT_SPEECH_TAXONOMY_CODES = ["sp-s"]  # Solo-speech
 TAGRECOMMENDATION_ADDRESS = "tagrecommendation"
 TAGRECOMMENDATION_PORT = 5000
 TAGRECOMMENDATION_CACHE_TIME = 60 * 60 * 24 * 7
-TAGRECOMMENDATION_TIMEOUT = 10
 
 # -------------------------------------------------------------------------------
 # Text encoder client settings
 TEXTENCODER_ADDRESS = "textencoder"
 TEXTENCODER_PORT = 5001
 TEXTENCODER_CACHE_TIME = 60 * 60 * 24 * 7
-TEXTENCODER_TIMEOUT = 10
 
 # -------------------------------------------------------------------------------
 # Sentry settings

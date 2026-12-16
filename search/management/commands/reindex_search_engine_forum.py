@@ -24,11 +24,10 @@ import logging
 import os
 import time
 
-from django.core.management.base import BaseCommand
-
 from forum.models import Post
 from search import solrapi
 from search.management.commands.post_dirty_sounds_to_search_engine import time_stats
+from utils.management_commands import LoggingBaseCommand
 from utils.search import get_search_engine
 from utils.search.search_forum import (
     add_posts_to_search_engine,
@@ -37,7 +36,7 @@ from utils.search.search_forum import (
 console_logger = logging.getLogger("console")
 
 
-class Command(BaseCommand):
+class Command(LoggingBaseCommand):
     help = (
         "Index all moderated forum posts in the search engine. If there are remaining forum posts in the search"
         "engine which are not in the DB, delete them as well."

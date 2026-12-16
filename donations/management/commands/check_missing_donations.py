@@ -30,6 +30,7 @@ from django.utils import timezone
 
 from donations.models import Donation, DonationCampaign
 from utils.management_commands import LoggingBaseCommand
+from utils.prometheus_metrics import count_http_timeouts
 
 commands_logger = logging.getLogger("commands")
 
@@ -68,7 +69,10 @@ class Command(LoggingBaseCommand):
             "SIGNATURE": settings.PAYPAL_SIGNATURE,
         }
         while stop_date >= start:
-            req = requests.post(settings.PAYPAL_PAYMENTS_API_URL, data=params, timeout=10)
+            with count_http_timeouts("paypal"):
+                req = requests.post(
+                    settings.PAYPAL_PAYMENTS_API_URL, data=params, timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS
+                )
             raw_rsp = parse_qs(req.text)
             if raw_rsp["ACK"] == ["Success"]:
                 campaign = DonationCampaign.objects.order_by("date_start").last()

@@ -5,6 +5,7 @@ from celery import Celery
 from django.conf import settings
 
 from utils.celery_metrics import WorkerMetrics
+from utils.prometheus_metrics import count_http_timeouts
 
 # set the default Django settings module for the 'celery' program.
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "freesound.settings")
@@ -23,11 +24,12 @@ app.autodiscover_tasks()
 
 
 def get_queues_task_counts():
-    raw_data = requests.get(
-        f"http://{settings.RABBITMQ_HOST}:{settings.RABBITMQ_API_PORT}/api/queues",
-        auth=(settings.RABBITMQ_USER, settings.RABBITMQ_PASS),
-        timeout=10,
-    ).json()
+    with count_http_timeouts("rabbitmq"):
+        raw_data = requests.get(
+            f"http://{settings.RABBITMQ_HOST}:{settings.RABBITMQ_API_PORT}/api/queues",
+            auth=(settings.RABBITMQ_USER, settings.RABBITMQ_PASS),
+            timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS,
+        ).json()
     data = []
     if "error" not in raw_data:
         for queue_data in raw_data:

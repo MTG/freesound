@@ -22,14 +22,17 @@ import requests
 from django.conf import settings
 from django.core.cache import cache
 
+from utils.prometheus_metrics import count_http_timeouts
+
 _BASE_URL = "http://%s:%i/" % (settings.TEXTENCODER_ADDRESS, settings.TEXTENCODER_PORT)
 _URL_ENCODE_TEXT = "encode_text/"
 
 
 def _get_url_as_json(url, params):
-    with requests.get(url, params=params, timeout=settings.TEXTENCODER_TIMEOUT) as response:
-        response.raise_for_status()
-        return response.json()
+    with count_http_timeouts("textencoder"):
+        with requests.get(url, params=params, timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS) as response:
+            response.raise_for_status()
+            return response.json()
 
 
 def _result_or_exception(result):

@@ -23,7 +23,19 @@ from requests.exceptions import Timeout as RequestsTimeout
 from urllib3.exceptions import ReadTimeoutError
 
 TimeoutService = Literal[
-    "textencoder", "tagrecommendation", "akismet", "zendesk", "mapbox", "rss", "clustering", "redis"
+    "textencoder",
+    "tagrecommendation",
+    "akismet",
+    "zendesk",
+    "mapbox",
+    "rss",
+    "clustering",
+    "redis",
+    "paypal",
+    "rabbitmq",
+    "graylog",
+    "plausible",
+    "solr_admin",
 ]
 
 service_timeouts = Counter("freesound_service_timeouts_total", "Terminal service timeouts", ["service"])

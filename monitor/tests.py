@@ -3,6 +3,7 @@ from decimal import Decimal
 from unittest import mock
 
 import requests
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -58,7 +59,10 @@ class QueryStatsAjaxTestCase(TestCase):
 
         self.assertEqual(resp.status_code, 500)
         mock_get.assert_called_with(
-            "http://graylog/api/search/universal/relative/terms", auth=mock.ANY, params=mock.ANY, timeout=10
+            "http://graylog/api/search/universal/relative/terms",
+            auth=mock.ANY,
+            params=mock.ANY,
+            timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS,
         )
 
     @override_settings(GRAYLOG_DOMAIN="http://graylog")
@@ -72,7 +76,10 @@ class QueryStatsAjaxTestCase(TestCase):
 
         self.assertEqual(resp.status_code, 500)
         mock_get.assert_called_with(
-            "http://graylog/api/search/universal/relative/terms", auth=mock.ANY, params=mock.ANY, timeout=10
+            "http://graylog/api/search/universal/relative/terms",
+            auth=mock.ANY,
+            params=mock.ANY,
+            timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS,
         )
 
     @override_settings(GRAYLOG_DOMAIN="http://graylog")
@@ -88,7 +95,10 @@ class QueryStatsAjaxTestCase(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertJSONEqual(resp.content, {"response": "ok"})
         mock_get.assert_called_with(
-            "http://graylog/api/search/universal/relative/terms", auth=mock.ANY, params=mock.ANY, timeout=10
+            "http://graylog/api/search/universal/relative/terms",
+            auth=mock.ANY,
+            params=mock.ANY,
+            timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS,
         )
 
 

@@ -21,14 +21,17 @@
 import requests
 from django.conf import settings
 
+from utils.prometheus_metrics import count_http_timeouts
+
 _BASE_URL = "http://%s:%i/" % (settings.TAGRECOMMENDATION_ADDRESS, settings.TAGRECOMMENDATION_PORT)
 _URL_RECOMMEND_TAGS = "recommend_tags/"
 
 
 def _get_url_as_json(url, params):
-    with requests.get(url, params=params, timeout=settings.TAGRECOMMENDATION_TIMEOUT) as response:
-        response.raise_for_status()
-        return response.json()
+    with count_http_timeouts("tagrecommendation"):
+        with requests.get(url, params=params, timeout=settings.EXTERNAL_HTTP_TIMEOUT_SECONDS) as response:
+            response.raise_for_status()
+            return response.json()
 
 
 def _result_or_exception(result):

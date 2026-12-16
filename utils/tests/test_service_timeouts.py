@@ -6,12 +6,13 @@ import pytest
 import requests
 from django.test import RequestFactory
 from django.urls import reverse
+from redis.exceptions import TimeoutError as RedisTimeout
 from urllib3.exceptions import ReadTimeoutError
 
 from general.management.commands import create_front_page_caches
 from support import views as support_views
 from tagrecommendation import client as tag_client
-from utils import spam, tagrecommendation_utilities
+from utils import clustering_utilities, spam, tagrecommendation_utilities
 from utils.prometheus_metrics import command_timeouts, count_http_timeouts
 
 
@@ -39,6 +40,18 @@ def test_requests_body_read_timeout_is_counted_and_reraised(timeout_counts):
         with count_http_timeouts("textencoder"):
             list(response.iter_content())
     assert timeout_counts == {"textencoder": 1}
+
+
+def test_clustering_redis_timeout_during_submission(monkeypatch, timeout_counts):
+    monkeypatch.setattr(clustering_utilities.cache_clustering, "get", Mock(return_value=None))
+    monkeypatch.setattr(
+        clustering_utilities, "get_sound_similarity_vectors_from_search_engine_query", Mock(return_value={1: [0.1]})
+    )
+    query = Mock()
+    query.as_query_params.return_value = {"similar_to_similarity_space": "test"}
+    monkeypatch.setattr(clustering_utilities.cluster_sounds, "apply_async", Mock(side_effect=RedisTimeout()))
+    assert clustering_utilities.get_clusters_for_query(query) == {"clusters": None}
+    assert timeout_counts == {"redis": 1}
 
 
 def test_akismet_key_timeout_fails_open_and_counts(monkeypatch, settings, timeout_counts):

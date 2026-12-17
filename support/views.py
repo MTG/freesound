@@ -23,7 +23,6 @@ import re
 
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.contrib.sites.models import Site
 from django.shortcuts import render
 from django.urls import reverse
 from requests import Session
@@ -38,6 +37,7 @@ from support.forms import ContactForm
 from utils.http_timeouts import TimeoutAdapter
 from utils.mail import send_mail_template_to_support
 from utils.prometheus_metrics import count_http_timeouts
+from utils.url import url2absurl
 
 web_logger = logging.getLogger("web")
 
@@ -83,7 +83,7 @@ def create_zendesk_ticket(request_email, subject, message, user=None):
             zendesk_api.CustomField(id=30153729, value=num_comments),
         ]
 
-        user_url = "https://{}{}".format(Site.objects.get_current().domain, reverse("account", args=[user.username]))
+        user_url = url2absurl(reverse("account", args=[user.username]))
 
         message += f"\n\n-- \n{user_url}"
 

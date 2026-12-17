@@ -254,9 +254,6 @@ def get_form_for_sound(request, sound_id):
     sound_has_bookmark_without_category = Bookmark.objects.filter(
         user=request.user, sound=sound, category=None
     ).exists()
-    add_bookmark_url = (
-        "/".join(request.build_absolute_uri(reverse("add-bookmark", args=[sound_id])).split("/")[:-2]) + "/"
-    )
     tvars = {
         "bookmarks": Bookmark.objects.filter(user=request.user, sound=sound).exists(),
         "sound_id": sound.id,
@@ -264,7 +261,6 @@ def get_form_for_sound(request, sound_id):
         "form": form,
         "sound_has_bookmark_without_category": sound_has_bookmark_without_category,
         "categories_aready_containing_sound": categories_already_containing_sound,
-        "add_bookmark_url": add_bookmark_url,
         "edit_allowed": settings.ENABLE_CREATE_EDIT_BOOKMARKS,  # This will only be used while collection objects are created and the feature is not shown to public yet
     }
     return render(request, "bookmarks/modal_bookmark_sound.html", tvars)

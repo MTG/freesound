@@ -18,37 +18,15 @@
 #     See AUTHORS file.
 #
 
-import urllib.parse
-
-from django.contrib.sites.models import Site
 from django.template import Library
-from django.template.defaulttags import URLNode, url
+from django.urls import reverse
+
+from utils.url import url2absurl
 
 register = Library()
+register.filter(url2absurl)
 
 
-class AbsoluteURLNode(URLNode):
-    def render(self, context):
-        path = super().render(context)
-        domain = f"https://{Site.objects.get_current().domain}"
-        return urllib.parse.urljoin(domain, path)
-
-
-def absurl(parser, token, node_cls=AbsoluteURLNode):
-    """Just like {% url %} but ads the domain of the current site."""
-    node_instance = url(parser, token)
-    return node_cls(
-        view_name=node_instance.view_name,
-        args=node_instance.args,
-        kwargs=node_instance.kwargs,
-        asvar=node_instance.asvar,
-    )
-
-
-absurl = register.tag(absurl)
-
-
-@register.filter
-def url2absurl(path):
-    domain = f"https://{Site.objects.get_current().domain}"
-    return urllib.parse.urljoin(domain, path)
+@register.simple_tag
+def absurl(view_name, *args, **kwargs):
+    return url2absurl(reverse(view_name, args=args, kwargs=kwargs))

@@ -31,7 +31,7 @@ from django.core.cache import cache
 from django.core.cache.backends import locmem
 from django.core.management import call_command
 from django.http import HttpResponse
-from django.test import RequestFactory, TestCase, override_settings
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 import accounts
@@ -42,6 +42,18 @@ from sounds.forms import PackForm
 from sounds.models import DeletedSound, Download, License, Pack, PackDownload, PackDownloadSound, Sound, SoundAnalysis
 from utils.cache import get_template_cache_key
 from utils.test_helpers import create_user_and_sounds, override_analysis_path_with_temp_directory
+
+
+class FriendlyFilenameTestCase(SimpleTestCase):
+    def test_preserves_title_after_decimal_point(self):
+        # Titles can omit the file extension. Calling splitext() unconditionally
+        # treated ".69s BOCA BUS STOP" as the extension and left just "0".
+        sound = Sound(id=727073, user=User(username="djericmark"), original_filename="0.69s BOCA BUS STOP", type="wav")
+        self.assertEqual(sound.friendly_filename(), "727073__djericmark__069s-boca-bus-stop.wav")
+
+    def test_strips_only_the_trailing_audio_extension(self):
+        sound = Sound(id=42, user=User(username="alice"), original_filename="Take.2.AIF", type="aiff")
+        self.assertEqual(sound.friendly_filename(), "42__alice__take2.aiff")
 
 
 class CommentSoundsTestCase(TestCase):

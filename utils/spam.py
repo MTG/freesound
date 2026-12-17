@@ -23,10 +23,10 @@ from urllib.error import HTTPError, URLError
 import requests
 from akismet import Akismet, AkismetError, ConfigurationError
 from django.conf import settings
-from django.contrib.sites.models import Site
 
 from general.models import AkismetSpam
 from utils.prometheus_metrics import count_http_timeouts
+from utils.url import url2absurl
 
 
 class TimedAkismet(Akismet):
@@ -75,7 +75,7 @@ def is_spam(request, comment):
 
     if settings.AKISMET_KEY:
         # Akismet check
-        domain = f"https://{Site.objects.get_current().domain}"
+        domain = url2absurl("")
         try:
             api = TimedAkismet(key=settings.AKISMET_KEY, blog_url=domain)
         except (AkismetError, requests.RequestException):

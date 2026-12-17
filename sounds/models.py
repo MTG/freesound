@@ -39,7 +39,6 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.contrib.postgres.expressions import ArraySubquery
 from django.contrib.postgres.fields import ArrayField
-from django.contrib.sites.models import Site
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
 from django.db.models import (
@@ -71,7 +70,6 @@ from apiv2.models import ApiV2Client
 from comments.models import Comment
 from freesound.celery import app as celery_app
 from general import tasks
-from general.templatetags.absurl import url2absurl
 from general.templatetags.util import formatnumber
 from geotags.models import GeoTag
 from sounds.templatetags.bst_category import (
@@ -83,12 +81,14 @@ from tickets import TICKET_STATUS_CLOSED, TICKET_STATUS_NEW
 from tickets.models import Ticket, TicketComment
 from utils.cache import invalidate_template_cache, invalidate_user_template_caches
 from utils.cdn import delete_cdn_symlink
+from utils.forms import filename_has_valid_extension
 from utils.locations import locations_decorator
 from utils.mail import send_mail_template
 from utils.search import SearchEngineException, get_search_engine
 from utils.search.filter_validation import quote_filter_value
 from utils.search.search_sounds import delete_sounds_from_search_engine
 from utils.sound_upload import bulk_describe_from_csv, get_csv_lines, validate_input_csv_file
+from utils.url import url2absurl
 
 web_logger = logging.getLogger("web")
 sounds_logger = logging.getLogger("sounds")
@@ -767,7 +767,10 @@ class Sound(models.Model):
         return self.moderation_state == "OK" and self.processing_state == "OK"
 
     def friendly_filename(self):
-        filename_slug = slugify(os.path.splitext(self.original_filename)[0])
+        name = self.original_filename
+        if filename_has_valid_extension(name):
+            name = os.path.splitext(name)[0]
+        filename_slug = slugify(name)
         username_slug = slugify(self.user.username)
         return "%d__%s__%s.%s" % (self.id, username_slug, filename_slug, self.type)
 
@@ -839,18 +842,10 @@ class Sound(models.Model):
         )
 
     def get_preview_abs_url(self):
-        preview_url = self.locations()["preview"]["LQ"]["mp3"]["url"]
-        if preview_url.startswith("http"):
-            # If we're serving previews from a CDN, then the URL returned from locations will already include the full URL
-            return preview_url
-        return f"https://{Site.objects.get_current().domain}{preview_url}"
+        return url2absurl(self.locations()["preview"]["LQ"]["mp3"]["url"])
 
     def get_thumbnail_abs_url(self, size="M"):
-        thumbnail_url = self.locations()["display"]["wave"][size]["url"]
-        if thumbnail_url.startswith("http"):
-            # If we're serving previews from a CDN, then the URL returned from locations will already include the full URL
-            return thumbnail_url
-        return f"https://{Site.objects.get_current().domain}{thumbnail_url}"
+        return url2absurl(self.locations()["display"]["wave"][size]["url"])
 
     def get_large_thumbnail_abs_url(self):
         return self.get_thumbnail_abs_url(size="L")

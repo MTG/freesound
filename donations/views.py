@@ -1,14 +1,12 @@
 import base64
 import json
 import logging
-import urllib.parse
 
 import requests
 import stripe
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.models import User
-from django.contrib.sites.models import Site
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -17,6 +15,7 @@ from django.views.generic import ListView
 
 from utils.mail import send_mail_template
 from utils.prometheus_metrics import count_http_timeouts
+from utils.url import url2absurl
 
 from .forms import DonateForm
 from .models import Donation, DonationCampaign
@@ -174,10 +173,9 @@ def donation_session_stripe(request):
         if form.is_valid():
             email_to = request.user.email if request.user.is_authenticated else None
             amount = form.cleaned_data["amount"]
-            domain = f"https://{Site.objects.get_current().domain}"
-            return_url_success = urllib.parse.urljoin(domain, reverse("donation-success"))
+            return_url_success = url2absurl(reverse("donation-success"))
             return_url_success += f"?token={form.encoded_data}"
-            return_url_cancel = urllib.parse.urljoin(domain, reverse("donate"))
+            return_url_cancel = url2absurl(reverse("donate"))
             session = stripe.checkout.Session.create(
                 customer_email=email_to,
                 payment_method_types=["card"],
@@ -211,8 +209,7 @@ def donation_session_paypal(request):
         form = DonateForm(request.POST, user=request.user)
         if form.is_valid():
             amount = form.cleaned_data["amount"]
-            domain = f"https://{Site.objects.get_current().domain}"
-            return_url = urllib.parse.urljoin(domain, reverse("donation-complete-paypal"))
+            return_url = url2absurl(reverse("donation-complete-paypal"))
             data = {
                 "url": settings.PAYPAL_VALIDATION_URL,
                 "params": {

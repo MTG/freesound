@@ -120,7 +120,7 @@ def chunks(l: list, n: int) -> list:
 
 
 @register.filter
-def license_with_version(license_name, license_deed_url):
+def license_with_version(license_name: str, license_deed_url: str) -> str:
     if "3.0" in license_deed_url:
         return f"{license_name} 3.0"
     elif "4.0" in license_deed_url:

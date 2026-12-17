@@ -56,7 +56,7 @@ def test_clustering_redis_timeout_during_submission(monkeypatch, timeout_counts)
 
 def test_akismet_key_timeout_fails_open_and_counts(monkeypatch, settings, timeout_counts):
     settings.AKISMET_KEY = "test-key"
-    monkeypatch.setattr(spam.Site.objects, "get_current", lambda: SimpleNamespace(domain="example.com"))
+    monkeypatch.setattr(spam, "url2absurl", lambda path: "https://example.com")
     monkeypatch.setattr(spam.requests, "post", Mock(side_effect=requests.Timeout()))
     user = SimpleNamespace(is_authenticated=False, profile=SimpleNamespace(is_trustworthy=lambda: False))
     assert spam.is_spam(SimpleNamespace(user=user, headers={}), "hello") is False

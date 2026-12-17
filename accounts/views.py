@@ -92,7 +92,6 @@ from follow import follow_utils
 from forum.models import Post
 from general import tasks
 from general.tasks import DELETE_USER_DELETE_SOUNDS_ACTION_NAME, DELETE_USER_KEEP_SOUNDS_ACTION_NAME
-from general.templatetags.absurl import url2absurl
 from general.templatetags.util import license_with_version
 from messages.models import Message
 from sounds.forms import LicenseForm, PackForm
@@ -113,6 +112,7 @@ from utils.mirror_files import (
 )
 from utils.pagination import paginate
 from utils.ratelimit import RequestLimitReason, count_request_limit_event, key_for_ratelimiting, rate_per_ip
+from utils.url import url2absurl
 from utils.username import (
     get_parameter_user_or_404,
     get_user_by_username,

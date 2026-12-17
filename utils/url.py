@@ -19,10 +19,18 @@
 #
 
 from functools import wraps
-from urllib.parse import parse_qsl, unquote_plus, urlparse
+from urllib.parse import parse_qsl, unquote_plus, urljoin, urlparse
 
+from django.contrib.sites.models import Site
 from django.http import HttpResponseRedirect
 from django.urls import reverse
+
+
+def url2absurl(path):
+    """Resolve a path against the site's canonical HTTPS URL."""
+    if path.startswith(("https://", "http://")):
+        return path
+    return urljoin(f"https://{Site.objects.get_current().domain}", path)
 
 
 def redirect_inline(function=None, redirect_url_name="front-page", kwarg_keys=None, query_string=""):

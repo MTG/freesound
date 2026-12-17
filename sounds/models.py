@@ -83,6 +83,7 @@ from tickets import TICKET_STATUS_CLOSED, TICKET_STATUS_NEW
 from tickets.models import Ticket, TicketComment
 from utils.cache import invalidate_template_cache, invalidate_user_template_caches
 from utils.cdn import delete_cdn_symlink
+from utils.forms import filename_has_valid_extension
 from utils.locations import locations_decorator
 from utils.mail import send_mail_template
 from utils.search import SearchEngineException, get_search_engine
@@ -767,7 +768,10 @@ class Sound(models.Model):
         return self.moderation_state == "OK" and self.processing_state == "OK"
 
     def friendly_filename(self):
-        filename_slug = slugify(os.path.splitext(self.original_filename)[0])
+        name = self.original_filename
+        if filename_has_valid_extension(name):
+            name = os.path.splitext(name)[0]
+        filename_slug = slugify(name)
         username_slug = slugify(self.user.username)
         return "%d__%s__%s.%s" % (self.id, username_slug, filename_slug, self.type)
 

@@ -24,14 +24,10 @@
 	{% for group in downloads %}
 		<h4 class="v-spacing-top-4">Downloaded on {{group.grouper}}</h4>
 		<ul>
-        {% for download_item in group.list %}
-            {% if download_item.download_type == 'sound' %}
-                <li>S: <a href="{% absurl 'sound' download_item.sound__user__username download_item.sound_id %}">{{download_item.sound__original_filename }}</a> by <a href="{% absurl 'account' download_item.sound__user__username %}">{{download_item.sound__user__username }}</a> | <span class="text-grey">License: </span>{% if download_item.license__name %}<a class="bw-link--black" href="{{ download_item.license__deed_url }}">{{ download_item.license__name|license_with_version:download_item.license__deed_url}}{% else %}<a class="bw-link--black" href="{{ download_item.sound__license__deed_url }}">{{ download_item.sound__license__name|license_with_version:download_item.sound__license__deed_url }}</a>{% endif %}</li>
-            {% else %}
-                {% comment %}NOTE: in the line below, even though we're displaying information about a pack download, we use download_item.X where X takes the same names as in the line above when we were displaying
-                information about sound download. This is beacuse after doing the uninon of the two QuerySets (see accounts.views.attribution) the names of the columns are "unified" and taken from the main QuerySet{% endcomment %}
-                <li>P: <a href="{% absurl 'pack' download_item.sound__user__username download_item.sound_id %}">{{download_item.sound__original_filename}}</a> by <a href="{% absurl 'account' download_item.sound__user__username %}">{{download_item.sound__user__username}}</a></li>
-            {% endif %}
+        {% for item in group.list %}
+            <li>
+                {{ item.download_type|first|upper }}: <a href="{% absurl item.download_type item.username item.item_id %}">{{ item.title }}</a> by <a href="{% absurl 'account' item.username %}">{{ item.username }}</a>{% if item.download_type == 'sound' %} | <span class="text-grey">License: </span><a class="bw-link--black" href="{{ item.license_url }}">{{ item.license_name|license_with_version:item.license_url }}</a>{% endif %}
+            </li>
         {% endfor %}
 		</ul>
 	{% endfor %}
@@ -42,15 +38,9 @@
 	{% for group in downloads %}
 		{% filter force_escape %}<h4>Downloaded on {{group.grouper}}</h4>{% endfilter %}<br />
 		{% filter force_escape %}<ul>{% endfilter %}<br />
-			{% for download_item in group.list %}
-				&nbsp;&nbsp;&nbsp;&nbsp;{% filter force_escape %}
-				{% if download_item.download_type == 'sound' %}
-                    <li>S: <a href="{% absurl 'sound' download_item.sound__user__username download_item.sound_id %}">{{download_item.sound__original_filename }}</a> by <a href="{% absurl 'account' download_item.sound__user__username %}">{{download_item.sound__user__username }}</a> | License: {% if download_item.license__name %}<a href="{{ download_item.license__deed_url }}">{{ download_item.license__name|license_with_version:download_item.license__deed_url}}</a>{% else %}<a href="{{ download_item.sound__license__deed_url }}">{{ download_item.sound__license__name|license_with_version:download_item.sound__license__deed_url }}</a>{% endif %}</li>
-				{% else %}
-                    {% comment %}NOTE: in the line below, even though we're displaying information about a pack download, we use download_item.X where X takes the same names as in the line above when we were displaying
-                    information about sound download. This is beacuse after doing the uninon of the two QuerySets (see accounts.views.attribution) the names of the columns are "unified" and taken from the main QuerySet{% endcomment %}
-                    <li>P: <a href="{% absurl 'pack' download_item.sound__user__username download_item.sound_id %}">{{download_item.sound__name}}</a> by <a href="{% absurl 'account' download_item.sound__user__username %}">{{download_item.sound__user__username}}</a></li>
-				{% endif %}
+            {% for item in group.list %}
+                &nbsp;&nbsp;&nbsp;&nbsp;{% filter force_escape %}
+                    <li>{{ item.download_type|first|upper }}: <a href="{% absurl item.download_type item.username item.item_id %}">{{ item.title }}</a> by <a href="{% absurl 'account' item.username %}">{{ item.username }}</a>{% if item.download_type == 'sound' %} | License: <a href="{{ item.license_url }}">{{ item.license_name|license_with_version:item.license_url }}</a>{% endif %}</li>
 				{% endfilter %}<br />
 			{% endfor %}
 		{% filter force_escape %}</ul>{% endfilter %}<br />
@@ -62,14 +52,12 @@
 <p>
 	{% for group in downloads %}
     Downloaded on {{group.grouper}}<br />
-    {% for download_item in group.list %}
+    {% for item in group.list %}
         &nbsp;&nbsp;&nbsp;&nbsp;
-        {% if download_item.download_type == 'sound' %}
-            S: {{download_item.sound__original_filename}} by {{download_item.sound__user__username}} -- {% absurl 'short-sound-link' download_item.sound_id %} -- License: {% if download_item.license__name %}{{ download_item.license__name|license_with_version:download_item.license__deed_url}}{% else %}{{ download_item.sound__license__name|license_with_version:download_item.sound__license__deed_url }}{% endif %}<br />
+        {% if item.download_type == 'sound' %}
+            S: {{ item.title }} by {{ item.username }} -- {% absurl 'short-sound-link' item.item_id %} -- License: {{ item.license_name|license_with_version:item.license_url }}<br />
         {% else %}
-            {% comment %}NOTE: in the line below, even though we're displaying information about a pack download, we use download_item.X where X takes the same names as in the line above when we were displaying
-            information about sound download. This is beacuse after doing the uninon of the two QuerySets (see accounts.views.attribution) the names of the columns are "unified" and taken from the main QuerySet{% endcomment %}
-            P: {{download_item.sound__name}} by {{download_item.sound__user__username}} -- {% absurl 'pack' download_item.sound__user__username download_item.sound_id %}<br/>
+            P: {{ item.title }} by {{ item.username }} -- {% absurl 'pack' item.username item.item_id %}<br />
         {% endif %}
     {% endfor %}
 	{% endfor %}

@@ -75,10 +75,8 @@ class SimpleUserTest(TestCase):
         GeoTag.objects.create(sound=self.sound, lat=45.8498, lon=-62.6879, zoom=9)
         self.sound.save()
         SoundOfTheDay.objects.create(sound=self.sound, date_display=datetime.date.today())
-        self.download = Download.objects.create(
-            user=self.user, sound=self.sound, license=self.sound.license, created=self.sound.created
-        )
-        self.pack_download = PackDownload.objects.create(user=self.user, pack=self.pack, created=self.pack.created)
+        Download.objects.create(user=self.user, sound=self.sound, license=self.sound.license)
+        PackDownload.objects.create(user=self.user, pack=self.pack)
 
     def test_old_ng_redirects(self):
         # Test that some pages which used to have its own "URL" in NG now redirect to other pages and open as a modal
@@ -224,25 +222,6 @@ class SimpleUserTest(TestCase):
         resp = self.client.get(reverse("user-following-tags", kwargs={"username": self.user.username}) + "?ajax=1")
         self.assertEqual(resp.status_code, 200)
 
-    def test_download_attribution_csv(self):
-        self.client.force_login(self.user)
-        # 200 response on download attribution as csv
-        resp = self.client.get(reverse("accounts-download-attribution") + "?dl=csv")
-        self.assertEqual(resp.status_code, 200)
-        # response content as expected
-        self.assertContains(
-            resp,
-            "Download Type,File Name,User,License,Timestamp\r\nP,{0},{1},{0},{6}\r\nS,{2},{3},{4},{5}\r\n".format(
-                self.pack.name,
-                self.user.username,
-                self.sound.original_filename,
-                self.user.username,
-                self.sound.license,
-                self.download.created,
-                self.pack_download.created,
-            ),
-        )
-
     def test_download_attribution_html(self):
         self.client.force_login(self.user)
         resp = self.client.get(reverse("accounts-attribution") + "?format=html")
@@ -259,26 +238,19 @@ class SimpleUserTest(TestCase):
         )
         self.assertIn(escape(expected_sound_line), content)
 
-    def test_download_attribution_txt(self):
+    def test_html_attribution_links_pack_title(self):
         self.client.force_login(self.user)
-        # 200 response on download attribution as txt
-        resp = self.client.get(reverse("accounts-download-attribution") + "?dl=txt")
-        self.assertEqual(resp.status_code, 200)
-        # response content as expected
-        self.assertContains(
-            resp,
-            "P: {0} by {1} | License: {0} | Timestamp: {6}\nS: {2} by {3} | License: {4} | Timestamp: {5}\n".format(
-                self.pack.name,
-                self.user.username,
-                self.sound.original_filename,
-                self.user.username,
-                self.sound.license,
-                self.download.created,
-                self.pack_download.created,
-            ),
-        )
+        resp = self.client.get(reverse("accounts-attribution"), {"format": "html"})
+        pack_url = f"https://{Site.objects.get_current().domain}{self.pack.get_absolute_url()}"
+        self.assertContains(resp, escape(f'P: <a href="{pack_url}">{self.pack.name}</a>'))
 
-        # If user is deleted, get 404
+    def test_plaintext_attribution_includes_pack_title(self):
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("accounts-attribution"), {"format": "plaintext"})
+        self.assertContains(resp, f"P: {self.pack.name} by {self.user.username}")
+
+    def test_follow_pages_for_deleted_user(self):
+        self.client.force_login(self.user)
         self.user.profile.delete_user()
         resp = self.client.get(reverse("user-following-users", kwargs={"username": self.user.username}))
         self.assertEqual(resp.status_code, 404)

@@ -18,10 +18,8 @@
 #     See AUTHORS file.
 #
 
-import csv
 import datetime
 import errno
-import io
 import json
 import logging
 import os
@@ -47,9 +45,7 @@ from django.core.cache import caches
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.core.files.uploadedfile import TemporaryUploadedFile
 from django.db import IntegrityError, transaction
-from django.db.models import Count, F, Q, Sum
-from django.db.models.expressions import Value
-from django.db.models.fields import CharField
+from django.db.models import Count, Q, Sum
 from django.http import (
     Http404,
     HttpResponse,
@@ -66,6 +62,7 @@ from django_ratelimit.decorators import ratelimit
 from oauth2_provider.models import AccessToken
 
 import utils.sound_upload
+from accounts.attribution import attribution_csv, attribution_json, attribution_txt, get_attribution_downloads
 from accounts.forms import (
     AIPreferenceForm,
     AvatarForm,
@@ -92,7 +89,6 @@ from follow import follow_utils
 from forum.models import Post
 from general import tasks
 from general.tasks import DELETE_USER_DELETE_SOUNDS_ACTION_NAME, DELETE_USER_KEEP_SOUNDS_ACTION_NAME
-from general.templatetags.util import license_with_version
 from messages.models import Message
 from sounds.forms import LicenseForm, PackForm
 from sounds.models import BulkUploadProgress, Download, Pack, PackDownload, Sound, SoundLicenseHistory
@@ -1009,175 +1005,28 @@ def describe_sounds(request):
 
 @login_required
 def attribution(request):
-    qs_sounds = (
-        Download.objects.annotate(download_type=Value("sound", CharField()))
-        .values(
-            "download_type",
-            "sound_id",
-            "sound__user__username",
-            "sound__original_filename",
-            "license__name",
-            "license__deed_url",
-            "sound__license__name",
-            "sound__license__deed_url",
-            "created",
-        )
-        .filter(user=request.user)
-    )
-    qs_packs = (
-        PackDownload.objects.annotate(
-            download_type=Value("pack", CharField()),
-            pack_name_pad_1=F("pack__name"),
-            pack_name_pad_2=F("pack__name"),
-            pack_name_pad_3=F("pack__name"),
-            pack_name_pad_4=F("pack__name"),
-        )
-        .values(
-            "download_type",
-            "pack_id",
-            "pack__user__username",
-            "pack__name",
-            "pack_name_pad_1",
-            "pack_name_pad_2",
-            "pack_name_pad_3",
-            "pack_name_pad_4",
-            "created",
-        )
-        .filter(user=request.user)
-    )
-    # NOTE: in the query above we pad qs_packs with 'pack_name_pad_N' aliases so that it has the same num columns as
-    # qs_sounds. This is a requirement for doing QuerySet.union below.
-    # Also as a result of using QuerySet.union, the names of the columns
-    # (keys in each dictionary element) are unified and taken from the main query set. This means that after the union,
-    # queryset entries corresponding to PackDownload will have corresponding field names from entries corresponding to
-    # Download. Therefore to access the pack_id (which is the second value in the list), you'll need to do
-    # item['sound_id'] instead of item ['pack_id']. See the template of this view for an example of this.
-    qs = qs_sounds.union(qs_packs).order_by("-created")
-
     tvars = {"format": request.GET.get("format", "regular")}
-    tvars.update(paginate(request, qs, 40))
+    tvars.update(paginate(request, get_attribution_downloads(request.user), 40))
     return render(request, "accounts/attribution.html", tvars)
 
 
 @login_required
 def download_attribution(request):
-    content = {"csv": "csv", "txt": "plain", "json": "json"}
-
-    qs_sounds = (
-        Download.objects.annotate(download_type=Value("sound", CharField()))
-        .values(
-            "download_type",
-            "sound_id",
-            "sound__user__username",
-            "sound__original_filename",
-            "license__name",
-            "license__deed_url",
-            "sound__license__name",
-            "sound__license__deed_url",
-            "created",
-        )
-        .filter(user=request.user)
-    )
-    qs_packs = (
-        PackDownload.objects.annotate(
-            download_type=Value("pack", CharField()),
-            pack_name_pad_1=F("pack__name"),
-            pack_name_pad_2=F("pack__name"),
-            pack_name_pad_3=F("pack__name"),
-            pack_name_pad_4=F("pack__name"),
-        )
-        .values(
-            "download_type",
-            "pack_id",
-            "pack__user__username",
-            "pack__name",
-            "pack_name_pad_1",
-            "pack_name_pad_2",
-            "pack_name_pad_3",
-            "pack_name_pad_4",
-            "created",
-        )
-        .filter(user=request.user)
-    )
-    # NOTE: see the above view, attribution. Note that we need to use .encode('utf-8') in some fields that can contain
-    # non-ascii characters even if these seem wrongly named due to the fact of using .union() in the QuerySet.
-    qs = qs_sounds.union(qs_packs).order_by("-created")
-
     download = request.GET.get("dl", "")
-    now = timezone.now().strftime("%Y-%m-%d_%H-%M-%S_UTC")
-    filename = f"{request.user}_{now}_attribution.{download}"
-    if download in ["csv", "txt"]:
-        response = HttpResponse(content_type=f"text/{content[download]}")
-        response["Content-Disposition"] = f'attachment; filename="{filename}"'
-        output = io.StringIO()
-        if download == "csv":
-            output.write("Download Type,File Name,User,License,Timestamp\r\n")
-            csv_writer = csv.writer(output, delimiter=",", quotechar='"', quoting=csv.QUOTE_MINIMAL)
-            for row in qs:
-                csv_writer.writerow(
-                    [
-                        row["download_type"][0].upper(),
-                        row["sound__original_filename"],
-                        row["sound__user__username"],
-                        license_with_version(
-                            row["license__name"] or row["sound__license__name"],
-                            row["license__deed_url"] or row["sound__license__deed_url"],
-                        ),
-                        row["created"],
-                    ]
-                )
-        elif download == "txt":
-            for row in qs:
-                output.write(
-                    "{}: {} by {} | License: {} | Timestamp: {}\n".format(
-                        row["download_type"][0].upper(),
-                        row["sound__original_filename"],
-                        row["sound__user__username"],
-                        license_with_version(
-                            row["license__name"] or row["sound__license__name"],
-                            row["license__deed_url"] or row["sound__license__deed_url"],
-                        ),
-                        row["created"],
-                    )
-                )
-        response.writelines(output.getvalue())
-        return response
-    elif download == "json":
-        output = []
-        for row in qs:
-            if row["download_type"][0].upper() == "S":
-                output.append(
-                    {
-                        "sound_url": url2absurl(reverse("sound", args=[row["sound__user__username"], row["sound_id"]])),
-                        "sound_name": row["sound__original_filename"],
-                        "author_url": url2absurl(reverse("account", args=[row["sound__user__username"]])),
-                        "author_name": row["sound__user__username"],
-                        "license_url": row["license__deed_url"] or row["sound__license__deed_url"],
-                        "license_name": license_with_version(
-                            row["license__name"] or row["sound__license__name"],
-                            row["license__deed_url"] or row["sound__license__deed_url"],
-                        ),
-                        "timestamp": str(row["created"]),
-                    }
-                )
-            elif row["download_type"][0].upper() == "P":
-                output.append(
-                    {
-                        "pack_url": url2absurl(reverse("pack", args=[row["sound__user__username"], row["sound_id"]])),
-                        "pack_name": row["sound__original_filename"],
-                        "author_url": url2absurl(reverse("account", args=[row["sound__user__username"]])),
-                        "author_name": row["sound__user__username"],
-                        "license_url": row["license__deed_url"] or row["sound__license__deed_url"],
-                        "license_name": license_with_version(
-                            row["license__name"] or row["sound__license__name"],
-                            row["license__deed_url"] or row["sound__license__deed_url"],
-                        ),
-                        "timestamp": str(row["created"]),
-                    }
-                )
-        return JsonResponse(output, safe=False)
+    rows = get_attribution_downloads(request.user)
+    if download == "json":
+        return JsonResponse(attribution_json(rows, base_url=url2absurl("/")), safe=False)
+    if download == "csv":
+        response = HttpResponse(attribution_csv(rows), content_type="text/csv")
+    elif download == "txt":
+        response = HttpResponse(attribution_txt(rows), content_type="text/plain")
     else:
         return HttpResponseRedirect(reverse("accounts-attribution"))
+
+    now = timezone.now().strftime("%Y-%m-%d_%H-%M-%S_UTC")
+    filename = f"{request.user}_{now}_attribution.{download}"
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
 
 
 @redirect_if_old_username

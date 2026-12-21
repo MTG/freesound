@@ -435,14 +435,14 @@ def get_authentication_details_form_request(request):
             client = request.auth.application.apiv2_client
             client_id = client.client_id
             client_name = client.name
-            throttling_level = int(client.throttling_level)
+            throttling_level = client.get_effective_throttling_level()
         elif auth_method_name == "Token":
             user = None
             developer = request.auth.user
             client = request.auth
             client_id = client.client_id
             client_name = client.name
-            throttling_level = int(client.throttling_level)
+            throttling_level = client.get_effective_throttling_level()
         elif auth_method_name == "Session":
             user = request.user
             developer = None

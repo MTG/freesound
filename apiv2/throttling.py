@@ -74,10 +74,10 @@ class FreesoundSimpleRateThrottle(SimpleRateThrottle):
         auth_method_name = request.successful_authenticator.authentication_method_name
         if auth_method_name == "OAuth2":
             client = request.auth.application.apiv2_client
-            client_throttle_level = int(client.throttling_level)
+            client_throttle_level = client.get_effective_throttling_level()
         elif auth_method_name == "Token":
             client = request.auth
-            client_throttle_level = int(client.throttling_level)
+            client_throttle_level = client.get_effective_throttling_level()
         elif auth_method_name == "Session":
             client = None
             client_throttle_level = 1

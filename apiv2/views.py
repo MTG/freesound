@@ -1623,7 +1623,7 @@ def edit_api_credential(request, pk):
 @login_required
 def monitor_api_credential(request, pk):
     client = get_object_or_404(ApiV2Client, pk=pk, user=request.user)
-    level = int(client.throttling_level)
+    level = client.get_effective_throttling_level()
     limit_rates = settings.APIV2_BASIC_THROTTLING_RATES_PER_LEVELS[level]
     try:
         day_limit = limit_rates[1].split("/")[0]

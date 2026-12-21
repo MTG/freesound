@@ -55,6 +55,10 @@ class ApiV2Client(models.Model):
     require_pkce = models.BooleanField(default=True)
     created = models.DateTimeField(auto_now_add=True)
     throttling_level = models.IntegerField(default=1)
+    # Copy of the active ApiV2ClientThrottlingOverride (if any), kept up to date by that model. It is stored here so
+    # that the API can know the throttling level of a client without making extra DB queries for each request.
+    throttling_level_override = models.IntegerField(null=True, blank=True, editable=False)
+    throttling_level_override_end = models.DateTimeField(null=True, blank=True, editable=False)
     is_commercial = models.BooleanField(default=False)
 
     def __str__(self):
@@ -99,6 +103,32 @@ class ApiV2Client(models.Model):
         # On delete, delete also oauth client
         self.oauth_client.delete()
         super().delete(*args, **kwargs)
+
+    def has_active_throttling_override(self):
+        return (
+            self.throttling_level_override is not None
+            and self.throttling_level_override_end is not None
+            and self.throttling_level_override_end > timezone.now()
+        )
+
+    def get_effective_throttling_level(self):
+        """Returns the throttling level of the client, which is the one of the active override (if any) or
+        the one set in self.throttling_level. This does not make any DB query."""
+        if self.has_active_throttling_override():
+            return int(self.throttling_level_override)
+        return int(self.throttling_level)
+
+    def update_throttling_level_override(self):
+        """Copies the active ApiV2ClientThrottlingOverride (the most recent one which has not ended) to the
+        throttling_level_override fields of the client. If there is none, these fields are cleared."""
+        active_override = self.throttling_overrides.filter(end__gt=timezone.now()).order_by("-created", "-id").first()
+        self.throttling_level_override = active_override.throttling_level if active_override else None
+        self.throttling_level_override_end = active_override.end if active_override else None
+        # Use update so the oauth client is not saved again (see self.save)
+        ApiV2Client.objects.filter(pk=self.pk).update(
+            throttling_level_override=self.throttling_level_override,
+            throttling_level_override_end=self.throttling_level_override_end,
+        )
 
     def get_usage_history(self, n_days_back=30, year=None):
         """Returns the total number of daily requests made per day for the current API client during the last
@@ -187,3 +217,36 @@ class APIClientDailyUsageHistory(models.Model):
     class Meta:
         ordering = ("-date",)
         unique_together = ("apiv2_client", "date")
+
+
+class ApiV2ClientThrottlingOverride(models.Model):
+    """A temporary change of the throttling level of an API client. While it is active (from its creation until
+    its end), the client uses its throttling level instead of ApiV2Client.throttling_level. If more than one is active,
+    the most recent one is used."""
+
+    client = models.ForeignKey(ApiV2Client, related_name="throttling_overrides", on_delete=models.CASCADE)
+    throttling_level = models.IntegerField()
+    end = models.DateTimeField()
+    reason = models.TextField(blank=True)
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    created = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("-created",)
+
+    def __str__(self):
+        return f"Throttling level {self.throttling_level} for {self.client.name} until {self.end}"
+
+    @property
+    def is_active(self):
+        return self.created <= timezone.now() < self.end
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        self.client.update_throttling_level_override()
+
+    def delete(self, *args, **kwargs):
+        client = self.client
+        result = super().delete(*args, **kwargs)
+        client.update_throttling_level_override()
+        return result

@@ -37,13 +37,15 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.http import Http404, HttpResponse
 from django.test import Client, RequestFactory, SimpleTestCase, TestCase, TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from oauth2_provider.models import AccessToken, Grant, RefreshToken
 from rest_framework.exceptions import ErrorDetail, ValidationError
 
+from apiv2.admin import ApiV2ClientAdmin
 from apiv2.apiv2_utils import FreesoundAPIViewMixin
-from apiv2.models import ApiV2Client
+from apiv2.models import ApiV2Client, ApiV2ClientThrottlingOverride
 from apiv2.serializers import DEFAULT_FIELDS_IN_SOUND_LIST, SoundListSerializer, SoundSerializer, validate_tags
 from bookmarks.models import Bookmark
 from fscollections.models import Collection, CollectionSound
@@ -1616,3 +1618,147 @@ class TestSearchEndpoints(TestCase):
         assert description in html
         assert "Some quick examples:" in html
         assert html.index(description) < html.index('class="response-info"')
+
+
+class TestThrottlingOverrides(TestCase):
+    fixtures = ["licenses"]
+
+    def setUp(self):
+        self.user = User.objects.create_user("developer", password="testpass")
+        self.api_client = ApiV2Client.objects.create(user=self.user, name="test", throttling_level=1)
+        self.headers = {"HTTP_AUTHORIZATION": f"Token {self.api_client.key}"}
+
+    def add_override(self, level, days=1, created=None):
+        created = created or timezone.now()
+        return ApiV2ClientThrottlingOverride.objects.create(
+            client=self.api_client, throttling_level=level, created=created, end=created + timedelta(days=days)
+        )
+
+    def reload_client(self):
+        return ApiV2Client.objects.get(pk=self.api_client.pk)
+
+    def test_effective_throttling_level(self):
+        assert self.reload_client().get_effective_throttling_level() == 1
+
+        override = self.add_override(3)
+        assert self.reload_client().get_effective_throttling_level() == 3
+        # The base level is not changed
+        assert self.reload_client().throttling_level == 1
+
+        # The most recent active override is the one used
+        newer = self.add_override(2)
+        assert self.reload_client().get_effective_throttling_level() == 2
+        newer.delete()
+        assert self.reload_client().get_effective_throttling_level() == 3
+        override.delete()
+        assert self.reload_client().get_effective_throttling_level() == 1
+        assert self.reload_client().throttling_level_override is None
+
+    def test_expired_override_is_ignored(self):
+        self.add_override(3, days=2, created=timezone.now() - timedelta(days=3))
+        client = self.reload_client()
+        assert client.throttling_level_override is None
+        assert client.get_effective_throttling_level() == 1
+
+        # An override that ends after it was saved stops being used without any change in the DB
+        self.add_override(3, days=1)
+        with mock.patch("apiv2.models.timezone.now", return_value=timezone.now() + timedelta(days=2)):
+            assert client.get_effective_throttling_level() == 1
+        assert self.reload_client().get_effective_throttling_level() == 3
+
+    def test_api_uses_override_without_extra_queries(self):
+        url = reverse("apiv2-current-usage")
+        with CaptureQueriesContext(connection) as queries_without_override:
+            resp = self.client.get(url, secure=True, **self.headers)
+        assert resp.json()["current"]["sustained"]["limit"] == "2000/day"
+
+        self.add_override(3)
+        with CaptureQueriesContext(connection) as queries_with_override:
+            resp = self.client.get(url, secure=True, **self.headers)
+        assert resp.json()["current"]["sustained"]["limit"] == "15000/day"
+        assert len(queries_with_override) == len(queries_without_override)
+
+    def test_api_throttles_with_override_level(self):
+        url = reverse("apiv2-user-instance", kwargs={"username": self.user.username})
+        assert self.client.get(url, secure=True, **self.headers).status_code == 200
+        self.add_override(0)
+        resp = self.client.get(url, secure=True, **self.headers)
+        assert resp.status_code == 429
+        assert "suspended" in resp.json()["detail"]
+
+    def test_admin_add_override(self):
+        admin_user = User.objects.create_superuser("admin", "admin@example.com", "adminpass")
+        self.client.force_login(admin_user)
+        change_url = reverse("admin:apiv2_apiv2client_change", args=[self.api_client.pk])
+        action_url = reverse("admin:apiv2_apiv2client_actions", args=[self.api_client.pk, "add_throttling_override"])
+
+        resp = self.client.get(change_url)
+        assert resp.status_code == 200
+        assert action_url in resp.content.decode()
+
+        # Both the client's throttling level and the override form have a dropdown with the meaning of each level
+        soup = BeautifulSoup(resp.content, "html.parser")
+        options = {o["value"]: o.text for o in soup.find("select", {"name": "throttling_level"}).find_all("option")}
+        assert options["1"] == "1 - 2000 basic/day, 500 post/download/day"
+        assert options["0"].startswith("0 - suspended")
+        assert options["99"] == "99 - no limits"
+        assert soup.find("select", {"name": "throttling_level"}).find("option", selected=True)["value"] == "1"
+        resp = self.client.get(action_url)
+        assert resp.status_code == 200
+        assert "3 - 15000 basic/day, 3000 post/download/day" in resp.content.decode()
+
+        resp = self.client.post(action_url, {"throttling_level": 3, "num_days": 10, "reason": "Event"})
+        self.assertRedirects(resp, change_url)
+        override = ApiV2ClientThrottlingOverride.objects.get(client=self.api_client)
+        assert override.throttling_level == 3
+        assert override.created_by == admin_user
+        assert override.reason == "Event"
+        assert override.end - override.created == timedelta(days=10)
+        assert self.reload_client().get_effective_throttling_level() == 3
+
+        # The list has a column and a filter for the clients with an active override, and can be sorted by it
+        other_client = ApiV2Client.objects.create(user=self.user, name="other")
+        changelist_url = reverse("admin:apiv2_apiv2client_changelist")
+        has_override_column = list(ApiV2ClientAdmin.list_display).index("get_has_throttling_override")
+        # (today's usage is mocked because it is read with a Redis-only function, and tests do not use Redis)
+        with mock.patch.object(ApiV2Client, "get_today_usage_per_client_id_from_cache", return_value={}):
+            resp = self.client.get(changelist_url)
+            assert resp.status_code == 200
+            assert "field-get_has_throttling_override" in resp.content.decode()
+            for value, expected in [("yes", [self.api_client]), ("no", [other_client])]:
+                resp = self.client.get(changelist_url + f"?has_throttling_override={value}")
+                assert list(resp.context["cl"].queryset) == expected
+            for order, expected in [("", [other_client, self.api_client]), ("-", [self.api_client, other_client])]:
+                resp = self.client.get(changelist_url + f"?o={order}{has_override_column + 1}")
+                assert resp.status_code == 200
+                assert list(resp.context["cl"].queryset) == expected
+
+        # Invalid data shows the form again
+        resp = self.client.post(action_url, {"throttling_level": 3, "num_days": 0})
+        assert resp.status_code == 200
+        assert ApiV2ClientThrottlingOverride.objects.count() == 1
+
+        # Change page shows the override, and deleting it from there ends it
+        resp = self.client.get(change_url)
+        assert "Event" in resp.content.decode()
+        soup = BeautifulSoup(resp.content, "html.parser")
+        form = soup.find("form", id="apiv2client_form")
+        data = {}
+        for field in form.find_all(["input", "select", "textarea"]):
+            name = field.get("name")
+            if not name or field.get("type") in ("submit", "checkbox"):
+                continue
+            if field.name == "select":
+                selected = field.find("option", selected=True)
+                data[name] = selected["value"] if selected else ""
+            elif field.name == "textarea":
+                data[name] = field.text
+            else:
+                data[name] = field.get("value", "")
+        for field in form.find_all("input", type="checkbox", checked=True):
+            data[field["name"]] = "on"
+        data["throttling_overrides-0-DELETE"] = "on"
+        resp = self.client.post(change_url, data)
+        assert resp.status_code == 302, resp.content.decode()[:3000]
+        assert not ApiV2ClientThrottlingOverride.objects.exists()
+        assert self.reload_client().get_effective_throttling_level() == 1

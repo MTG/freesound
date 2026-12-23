@@ -81,11 +81,12 @@ from utils.mail import send_mail_template, send_mail_template_to_support
 from utils.nginxsendfile import prepare_sendfile_arguments_for_sound_download, sendfile
 from utils.pagination import paginate
 from utils.ratelimit import key_for_ratelimiting, rate_per_ip
-from utils.search import SearchEngineException, get_search_engine
+from utils.search import SearchEngineException, SearchEngineTimeoutException, get_search_engine
 from utils.search.search_sounds import (
     allow_beta_search_features,
     get_random_sound_id_from_search_engine,
 )
+from utils.search_metrics import record_search
 from utils.sound_upload import (
     AlreadyExistsException,
     CantMoveException,
@@ -955,10 +956,15 @@ def similar(request, username, sound_id):
         results = get_search_engine().search_sounds(
             similar_to=sound.id, similar_to_similarity_space=similarity_space, num_sounds=num_similar_sounds
         )
-        similarity_results = [(result["id"], result["score"]) for result in results.docs]
+    except SearchEngineTimeoutException:
+        record_search("similar_sounds", similar_to=sound.id, outcome="timeout")
+        similarity_results = []
     except SearchEngineException:
         # Search engine not available, return empty list
         similarity_results = []
+    else:
+        record_search("similar_sounds", similar_to=sound.id, query_time_ms=results.q_time)
+        similarity_results = [(result["id"], result["score"]) for result in results.docs]
 
     paginator = paginate(
         request, [sound_id for sound_id, _ in similarity_results], settings.NUM_SIMILAR_SOUNDS_PER_PAGE

@@ -24,7 +24,7 @@ suspicious_requests = Counter(
 
 
 def record_search(
-    source: Literal["web", "tags", "api", "forum", "tag_cloud"],
+    source: Literal["web", "tags", "api", "forum", "tag_cloud", "similar_sounds"],
     *,
     similar_to: int | list[float] | None = None,
     query_time_ms: float | None = None,

@@ -31,7 +31,8 @@ if TYPE_CHECKING:
 
 from django.core.mail import get_connection
 from django.core.mail.message import EmailMessage
-from django.template.loader import render_to_string
+from django.template import Context
+from django.template.loader import get_template
 
 emails_logger = logging.getLogger("emails")
 
@@ -179,10 +180,9 @@ def send_mail_template(
     email_type_preference_check=None,
     extra_subject="",
 ):
-    context["settings"] = settings
     return send_mail(
         subject,
-        render_to_string(template, context),
+        render_mail_template(template, context),
         user_to=user_to,
         email_to=email_to,
         email_from=email_from,
@@ -208,5 +208,17 @@ def send_mail_template_to_support(subject, template, context, email_from=None, r
 
 
 def render_mail_template(template, context):
+    """Renders the template of a plain text email.
+
+    Emails are sent as plain text, so HTML autoescaping is turned off. Otherwise characters like the apostrophe
+    in a sound name would show up as "&#x27;" in the email.
+
+    Args:
+        template (str): path of the email template.
+        context (dict): context to render the template with. The Django settings are added to it.
+
+    Returns:
+        str: the rendered body of the email.
+    """
     context["settings"] = settings
-    return render_to_string(template, context)
+    return get_template(template).template.render(Context(context, autoescape=False))
